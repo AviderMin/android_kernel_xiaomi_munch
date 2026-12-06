@@ -1,10 +1,12 @@
 #ifndef MILLET_H
 #define MILLET_H
 
+#include <linux/cgroup.h>
 #include <linux/freezer.h>
 #include <net/sock.h>
 #include <linux/proc_fs.h>
 #include <linux/sched.h>
+#include <linux/sched/jobctl.h>
 #include <uapi/linux/millet.h>
 
 #define RET_OK 0
@@ -66,6 +68,8 @@ static inline bool judge_millet_freeze_switch(void) { return false; }
 #endif
 static inline int frozen_task_group(struct task_struct *task)
 {
-	return (freezing(task) || frozen(task));
+	return (freezing(task) || frozen(task) ||
+		cgroup_task_frozen(task) ||
+		(task->jobctl & JOBCTL_TRAP_FREEZE));
 }
 #endif
