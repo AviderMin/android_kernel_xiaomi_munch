@@ -902,16 +902,6 @@ emit_cond_jmp:
 
 	case BPF_STX | BPF_ATOMIC | BPF_W:
 	case BPF_STX | BPF_ATOMIC | BPF_DW:
-		if (insn->imm != BPF_ADD) {
-			pr_err_once("unknown atomic op code %02x\n", insn->imm);
-			return -EINVAL;
-		}
-
-		/* STX XADD: lock *(u32 *)(dst + off) += src
-		 * and
-		 * STX XADD: lock *(u64 *)(dst + off) += src
-		 */
-
 		if (!off) {
 			reg = dst;
 		} else {
@@ -920,8 +910,52 @@ emit_cond_jmp:
 			reg = tmp;
 		}
 		if (cpus_have_cap(ARM64_HAS_LSE_ATOMICS)) {
-			emit(A64_STADD(isdw, reg, src), ctx);
+			switch (insn->imm) {
+			case BPF_ADD:
+				emit(A64_STADD(isdw, reg, src), ctx);
+				break;
+			case BPF_ADD | BPF_FETCH:
+				emit(A64_LDADDAL(isdw, src, src, reg), ctx);
+				break;
+			case BPF_AND:
+				emit(A64_MVN(isdw, tmp2, src), ctx);
+				emit(A64_STCLR(isdw, reg, tmp2), ctx);
+				break;
+			case BPF_AND | BPF_FETCH:
+				emit(A64_MVN(isdw, tmp2, src), ctx);
+				emit(A64_LDCLRAL(isdw, tmp2, src, reg), ctx);
+				break;
+			case BPF_OR:
+				emit(A64_STSET(isdw, reg, src), ctx);
+				break;
+			case BPF_OR | BPF_FETCH:
+				emit(A64_LDSETAL(isdw, src, src, reg), ctx);
+				break;
+			case BPF_XOR:
+				emit(A64_STEOR(isdw, reg, src), ctx);
+				break;
+			case BPF_XOR | BPF_FETCH:
+				emit(A64_LDEORAL(isdw, src, src, reg), ctx);
+				break;
+			case BPF_XCHG:
+				emit(A64_SWPAL(isdw, src, src, reg), ctx);
+				break;
+			case BPF_CMPXCHG:
+				emit(A64_MOV(isdw, tmp2, bpf2a64[BPF_REG_0]), ctx);
+				emit(A64_CASAL(isdw, tmp2, src, reg), ctx);
+				emit(A64_MOV(isdw, bpf2a64[BPF_REG_0], tmp2), ctx);
+				break;
+			default:
+				pr_err_once("unknown atomic op code %02x\n",
+					    insn->imm);
+				return -EINVAL;
+			}
 		} else {
+			if (insn->imm != BPF_ADD) {
+				pr_err_once("unknown atomic op code %02x\n",
+					    insn->imm);
+				return -EINVAL;
+			}
 			emit(A64_LDXR(isdw, tmp2, reg), ctx);
 			emit(A64_ADD(isdw, tmp2, tmp2, src), ctx);
 			emit(A64_STXR(isdw, tmp2, reg, tmp3), ctx);

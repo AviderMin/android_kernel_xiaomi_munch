@@ -167,6 +167,14 @@ config BUILD_SALT
           This is mostly useful for distributions which want to ensure the
           build is unique between builds. It's safe to leave the default.
 
+config FAKE_UNAME_5_10
+	bool "Spoof uname release as 5.10.x for Android NetBpfLoad/system services"
+	default n
+	help
+	  Report kernel release 5.10.241 in newuname() for Android BPF/system
+	  daemons (netbpfload, bpfloader, uprobestats, system_server) so
+	  Android 16/17 (HyperOS 3/4) can boot on Linux 4.19 kernels.
+
 config HAVE_KERNEL_GZIP
 	bool
 

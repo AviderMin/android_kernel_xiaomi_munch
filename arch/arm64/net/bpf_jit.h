@@ -101,8 +101,30 @@
 	A64_LSX(sf, Rt, Rn, Rs, STORE_EX)
 
 /* LSE atomics */
+#define A64_LSE_ENC(sf, base, Rs, Rn, Rt) \
+	((u32)(base) | ((sf) ? (3U << 30) : (2U << 30)) | \
+	 (((u32)(Rs) & 0x1f) << 16) | (((u32)(Rn) & 0x1f) << 5) | \
+	 ((u32)(Rt) & 0x1f))
 #define A64_STADD(sf, Rn, Rs) \
 	aarch64_insn_gen_stadd(Rn, Rs, A64_SIZE(sf))
+#define A64_LDADDAL(sf, Rs, Rt, Rn) \
+	A64_LSE_ENC(sf, 0x38e00000U, Rs, Rn, Rt)
+#define A64_STCLR(sf, Rn, Rs) \
+	A64_LSE_ENC(sf, 0x38201000U, Rs, Rn, A64_ZR)
+#define A64_LDCLRAL(sf, Rs, Rt, Rn) \
+	A64_LSE_ENC(sf, 0x38e01000U, Rs, Rn, Rt)
+#define A64_STEOR(sf, Rn, Rs) \
+	A64_LSE_ENC(sf, 0x38202000U, Rs, Rn, A64_ZR)
+#define A64_LDEORAL(sf, Rs, Rt, Rn) \
+	A64_LSE_ENC(sf, 0x38e02000U, Rs, Rn, Rt)
+#define A64_STSET(sf, Rn, Rs) \
+	A64_LSE_ENC(sf, 0x38203000U, Rs, Rn, A64_ZR)
+#define A64_LDSETAL(sf, Rs, Rt, Rn) \
+	A64_LSE_ENC(sf, 0x38e03000U, Rs, Rn, Rt)
+#define A64_SWPAL(sf, Rs, Rt, Rn) \
+	A64_LSE_ENC(sf, 0x38e08000U, Rs, Rn, Rt)
+#define A64_CASAL(sf, Rs, Rt, Rn) \
+	A64_LSE_ENC(sf, 0x08e0fc00U, Rs, Rn, Rt)
 
 /* Add/subtract (immediate) */
 #define A64_ADDSUB_IMM(sf, Rd, Rn, imm12, type) \
@@ -204,6 +226,8 @@
 #define A64_AND(sf, Rd, Rn, Rm)  A64_LOGIC_SREG(sf, Rd, Rn, Rm, AND)
 #define A64_ORR(sf, Rd, Rn, Rm)  A64_LOGIC_SREG(sf, Rd, Rn, Rm, ORR)
 #define A64_EOR(sf, Rd, Rn, Rm)  A64_LOGIC_SREG(sf, Rd, Rn, Rm, EOR)
+#define A64_ORN(sf, Rd, Rn, Rm)  A64_LOGIC_SREG(sf, Rd, Rn, Rm, ORN)
+#define A64_MVN(sf, Rd, Rm)      A64_ORN(sf, Rd, A64_ZR, Rm)
 #define A64_ANDS(sf, Rd, Rn, Rm) A64_LOGIC_SREG(sf, Rd, Rn, Rm, AND_SETFLAGS)
 /* Rn & Rm; set condition flags */
 #define A64_TST(sf, Rn, Rm) A64_ANDS(sf, A64_ZR, Rn, Rm)

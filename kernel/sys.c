@@ -1247,6 +1247,23 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
 	up_read(&uts_sem);
+#ifdef CONFIG_FAKE_UNAME_5_10
+	if (!strcmp(current->comm, "netbpfload") ||
+	    !strcmp(current->comm, "bpfloader") ||
+	    !strcmp(current->comm, "netd") ||
+	    !strcmp(current->comm, "uprobestats") ||
+	    !strcmp(current->comm, "system_server")) {
+		const char *dash = strchr(tmp.release, '-');
+		char suffix[__NEW_UTS_LEN + 1];
+
+		if (dash)
+			strlcpy(suffix, dash, sizeof(suffix));
+		else
+			suffix[0] = '\0';
+		scnprintf(tmp.release, sizeof(tmp.release), "5.10.241%s",
+			  suffix);
+	}
+#endif
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
 
