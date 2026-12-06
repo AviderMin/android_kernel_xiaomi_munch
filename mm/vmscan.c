@@ -62,6 +62,7 @@
 #ifdef CONFIG_RTMM
 #include <linux/rtmm.h>
 #endif
+#include <linux/extend_reclaim.h>
 
 #define CREATE_TRACE_POINTS
 #include <trace/events/vmscan.h>
@@ -2513,6 +2514,7 @@ static void get_scan_count(struct lruvec *lruvec, struct mem_cgroup *memcg,
 	fraction[1] = fp;
 	denominator = ap + fp + 1;
 out:
+	extend_reclaim_tune_scan_type((int *)&scan_balance);
 	*lru_pages = 0;
 	for_each_evictable_lru(lru) {
 		int file = is_file_lru(lru);
