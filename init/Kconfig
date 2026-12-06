@@ -181,7 +181,7 @@ config UNAME_OVERRIDE_TARGET
 
 config UNAME_OVERRIDE_STRING
 	string "New uname's release string for uname override"
-	default "5.10.241-NijikaX"
+	default "5.10.241-perf"
 
 endif
 
