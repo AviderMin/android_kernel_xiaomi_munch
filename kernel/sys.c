@@ -60,6 +60,7 @@
 #include <linux/sched/task.h>
 #include <linux/sched/cputime.h>
 #include <linux/rcupdate.h>
+#include <linux/string_helpers.h>
 #include <linux/uidgid.h>
 #include <linux/cred.h>
 
@@ -1240,6 +1241,39 @@ static int override_release(char __user *release, size_t len)
 	return ret;
 }
 
+#ifdef CONFIG_UNAME_OVERRIDE
+static void override_custom_release(char *release, size_t release_len)
+{
+	#define TARGET_BUF_LEN 64
+
+	char *buf;
+	char target_buf[TARGET_BUF_LEN];
+	const char *p;
+	size_t len;
+
+	buf = kstrdup_quotable_cmdline(current, GFP_KERNEL);
+
+	for (p = CONFIG_UNAME_OVERRIDE_TARGET; *p; p += len) {
+		len = strcspn(p, ",");
+		if (len > 0 && len < TARGET_BUF_LEN) {
+			memcpy(target_buf, p, len);
+			target_buf[len] = '\0';
+			if ((buf && strstr(buf, target_buf)) ||
+			    strstr(current->comm, target_buf)) {
+				strlcpy(release, CONFIG_UNAME_OVERRIDE_STRING,
+					release_len);
+				break;
+			}
+		}
+		if (p[len] == ',')
+			len++;
+	}
+
+	kfree(buf);
+	#undef TARGET_BUF_LEN
+}
+#endif
+
 SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 {
 	struct new_utsname tmp;
@@ -1247,22 +1281,8 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
 	up_read(&uts_sem);
-#ifdef CONFIG_FAKE_UNAME_5_10
-	if (!strcmp(current->comm, "netbpfload") ||
-	    !strcmp(current->comm, "bpfloader") ||
-	    !strcmp(current->comm, "netd") ||
-	    !strcmp(current->comm, "uprobestats") ||
-	    !strcmp(current->comm, "system_server")) {
-		const char *dash = strchr(tmp.release, '-');
-		char suffix[__NEW_UTS_LEN + 1];
-
-		if (dash)
-			strlcpy(suffix, dash, sizeof(suffix));
-		else
-			suffix[0] = '\0';
-		scnprintf(tmp.release, sizeof(tmp.release), "5.10.241%s",
-			  suffix);
-	}
+#ifdef CONFIG_UNAME_OVERRIDE
+	override_custom_release(tmp.release, sizeof(tmp.release));
 #endif
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
