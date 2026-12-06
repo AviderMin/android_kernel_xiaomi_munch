@@ -26,11 +26,11 @@ DTB_LIST := $(addsuffix .dtb,$(DTB_NAMES))
 else
 DTB_LIST := $(dtb-y)
 endif
-DTB_OBJS := $(sort $(shell find $(obj)/dts/ -name \*.dtb 2>/dev/null))
-
 ifeq ($(CONFIG_MACH_XIAOMI_MUNCH),y)
+DTB_OBJS := $(obj)/dts/vendor/qcom/kona-v2.1.dtb
 DTBO_OBJS := $(obj)/dts/vendor/qcom/munch-sm8250-overlay.dtbo
 else
+DTB_OBJS := $(sort $(shell find $(obj)/dts/ -name \*.dtb 2>/dev/null))
 DTBO_OBJS := $(sort $(shell find $(obj)/dts/ -name \*.dtbo 2>/dev/null))
 endif
 
