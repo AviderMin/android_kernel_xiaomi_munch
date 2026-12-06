@@ -77,11 +77,8 @@ $(obj)/Image.gz-dtb: $(obj)/Image.gz $(DTB_OBJS) FORCE
 $(obj)/dtb: $(DTB_OBJS) FORCE
 	$(call if_changed,cat)
 
-quiet_cmd_mkdtboimg = DTBOIMG $@
-      cmd_mkdtboimg = python3 $(srctree)/scripts/mkdtboimg.py create $@ --page_size=4096 $(DTBO_OBJS)
-
 $(obj)/dtbo.img: $(DTBO_OBJS) FORCE
-	$(call if_changed,mkdtboimg)
+	$(call if_changed,mkdtimg)
 
 install:
 	$(CONFIG_SHELL) $(srctree)/$(src)/install.sh $(KERNELRELEASE) \
