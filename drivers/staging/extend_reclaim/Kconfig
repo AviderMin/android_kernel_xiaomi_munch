@@ -1,0 +1,7 @@
+config EXTEND_RECLAIM
+	bool "Xiaomi extend reclaim"
+	depends on MEMCG
+	default n
+	help
+	  Xiaomi global page reclaim sysfs interface (/sys/kernel/extend_reclaim)
+	  supporting targeted file, anon, or full page reclaim.
