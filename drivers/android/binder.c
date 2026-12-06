@@ -69,6 +69,7 @@
 #include <linux/string.h>
 #include <linux/uaccess.h>
 #include <linux/pid_namespace.h>
+#include <linux/binder_prio.h>
 #include <linux/security.h>
 #include <linux/spinlock.h>
 #include <linux/ratelimit.h>
@@ -1263,6 +1264,9 @@ static void binder_transaction_priority(struct task_struct *task,
 	t->saved_priority.sched_policy = task->policy;
 	t->saved_priority.prio = task->normal_prio;
 
+	if (binder_prio_skip_rt_to_normal(task))
+		return;
+
 	if (!inherit_rt && is_rt_policy(desired_prio.sched_policy)) {
 		desired_prio.prio = NICE_TO_PRIO(0);
 		desired_prio.sched_policy = SCHED_NORMAL;
@@ -1282,6 +1286,10 @@ static void binder_transaction_priority(struct task_struct *task,
 	}
 
 	binder_set_priority(task, desired_prio);
+	binder_prio_set_priority(t->from ? t->from->task : NULL,
+				 t->to_proc ? t->to_proc->tsk : NULL,
+				 t->flags, node_prio.sched_policy,
+				 node_prio.prio, task);
 }
 
 static struct binder_node *binder_get_node_ilocked(struct binder_proc *proc,
@@ -3226,6 +3234,12 @@ static void binder_transaction(struct binder_proc *proc,
 			goto err_dead_binder;
 		}
 		e->to_node = target_node->debug_id;
+		binder_prio_trans(target_proc->tsk,
+				  &target_proc->default_priority.sched_policy,
+				  &target_proc->default_priority.prio,
+				  thread && proc && tr &&
+				  thread->transaction_stack &&
+				  !(thread->transaction_stack->flags & TF_ONE_WAY));
 		if (security_binder_transaction(proc->cred,
 						target_proc->cred) < 0) {
 			return_error = BR_FAILED_REPLY;

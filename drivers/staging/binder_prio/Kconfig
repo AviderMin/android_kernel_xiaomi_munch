@@ -1,0 +1,16 @@
+config BINDER_PRIO
+	bool "Xiaomi binder prio"
+	depends on ANDROID_BINDER_IPC
+	default n
+	help
+	  Boost synchronous binder transactions for critical Xiaomi/HyperOS UI
+	  and camera tasks (com.miui.home, systemui, surfaceflinger, cameraserver,
+	  wmshell) to real-time SCHED_FIFO priority.
+
+if BINDER_PRIO
+
+config BINDER_PRIO_DEBUG
+	bool "Debug"
+	default n
+
+endif
