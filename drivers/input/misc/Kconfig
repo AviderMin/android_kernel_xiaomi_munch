@@ -889,4 +889,56 @@ source "drivers/input/misc/aw8697_haptic/Kconfig"
 source "drivers/input/misc/aw86927_haptic/Kconfig"
 source "drivers/input/misc/xiaomi_keyboard/Kconfig"
 
+config INPUT_PWRKEY_SYNC
+	tristate "Trigger a sync on power button events"
+	depends on MAGIC_SYSRQ && PM_SLEEP
+	default n
+	help
+	  This software driver listens to power button events and performs
+	  sync when it's held down for long.
+
+	  This is to minimize data corruption when the system is not
+	  responding and the user wants to initiate a forced reboot.
+
+if INPUT_PWRKEY_SYNC
+
+config INPUT_PWRKEY_SYNC_DELAY
+	int "Trigger a sync after this amount of milliseconds"
+	range 100 10000
+	default 2000
+	help
+	  Triggers a sync after user holds down the power button for this
+	  amount of milliseconds.
+
+config INPUT_PWRKEY_SYNC_PANIC
+	bool "Trigger a kernel panic on long power button events"
+	help
+	  If the kernel is in a malfunctioning state, forcefully causing a
+	  kernel panic before the hardware resets itself may help debugging
+	  the issue further by storing its log to something like pstore.
+
+config INPUT_PWRKEY_SYNC_DEVNAME
+	bool "Listen only to the specified input device"
+	help
+	  Listen only to the specified input device; otherwise, attempt to
+	  listen to all eligible input devices.
+
+config INPUT_PWRKEY_SYNC_DEVNAME_STR
+	string "Specify the name of the power button input device"
+	depends on INPUT_PWRKEY_SYNC_DEVNAME
+
+if INPUT_PWRKEY_SYNC_PANIC
+
+config INPUT_PWRKEY_SYNC_PANIC_DELAY
+	int "Trigger a kernel panic after this amount of milliseconds"
+	range 100 20000
+	default 7000
+	help
+	  Triggers a kernel panic after the user holds down the power button
+	  for this amount of milliseconds.
+
+endif # INPUT_PWRKEY_SYNC_PANIC
+
+endif # INPUT_PWRKEY_SYNC
+
 endif
