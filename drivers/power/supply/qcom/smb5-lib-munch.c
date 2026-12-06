@@ -4998,7 +4998,7 @@ static void smblib_report_soc_decimal_work(struct work_struct *work)
 
 	quick_charge_type = smblib_get_quick_charge_type(chg);
 
-	if (QUICK_CHARGE_TURBE == quick_charge_type)
+	if (QUICK_CHARGE_TURBE <= quick_charge_type)
 		power_supply_changed(chg->bms_psy);
 }
 
@@ -8902,12 +8902,16 @@ struct quick_charge adapter_cap[11] = {
 #define ADAPTER_XIAOMI_CAR_PWR_20W    0xb
 #define ADAPTER_XIAOMI_PD_PWR_30W     0xc
 #define ADAPTER_VOICE_BOX_PWR_30W     0xd
+#define WIRE_SUPER_POWER_MAX          50
 #define ADAPTER_XIAOMI_PD_PWR_50W     0xe
 #define ADAPTER_XIAOMI_PD_PWR_60W     0xf
 int smblib_get_quick_charge_type(struct smb_charger *chg)
 {
 	int i = 0, rc;
 	int tx_adapter = 0, wls_online = 0;
+	int power_max = 0;
+	int quick_charge_type = 0;
+	bool update = false;
 	union power_supply_propval pval = {0, };
 
 	if (!chg) {
@@ -8925,8 +8929,28 @@ int smblib_get_quick_charge_type(struct smb_charger *chg)
 	}
 
 	if ((chg->real_charger_type == POWER_SUPPLY_TYPE_USB_PD) && chg->pd_verifed) {
-		return QUICK_CHARGE_TURBE;
+		power_max = smblib_get_adapter_power_max(chg);
+		if (power_max >= WIRE_SUPER_POWER_MAX)
+			quick_charge_type = QUICK_CHARGE_SUPER;
+		else
+			quick_charge_type = QUICK_CHARGE_TURBE;
+
+		if (chg->quick_charge_type_info != quick_charge_type) {
+			pr_info("quick_charge_type update from: %d to %d.\n",
+					chg->quick_charge_type_info, quick_charge_type);
+			chg->quick_charge_type_info = quick_charge_type;
+			update = true;
+		}
+
+		if (chg->usb_psy && update) {
+			power_supply_changed(chg->usb_psy);
+			update = false;
+		}
+
+		return quick_charge_type;
 	}
+
+	chg->quick_charge_type_info = 0;
 
 	if (chg->is_qc_class_b || chg->real_charger_type == POWER_SUPPLY_TYPE_USB_HVDCP_3P5)
 		return QUICK_CHARGE_FLASH;
@@ -9016,7 +9040,16 @@ int smblib_get_adapter_power_max(struct smb_charger *chg)
 						POWER_SUPPLY_PROP_APDO_MAX, &pval);
 			apdo_max = pval.intval;
 			/*pr_info("apdo_max:%d\n", apdo_max);*/
-			return apdo_max;
+			if (apdo_max == 65)
+				return APDO_MAX_65W;
+			else if (apdo_max >= 60)
+				return APDO_MAX_67W;
+			else if (apdo_max >= 55 && apdo_max < 60)
+				return APDO_MAX_55W;
+			else if (apdo_max >= 50 && apdo_max < 55)
+				return APDO_MAX_50W;
+			else
+				return apdo_max;
 		}
 	}
 

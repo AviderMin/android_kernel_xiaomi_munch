@@ -267,7 +267,15 @@ enum quick_charge_type {
 	QUICK_CHARGE_FAST,
 	QUICK_CHARGE_FLASH,
 	QUICK_CHARGE_TURBE,
+	QUICK_CHARGE_SUPER,
 	QUICK_CHARGE_MAX,
+};
+
+enum {
+	APDO_MAX_50W = 50,
+	APDO_MAX_55W = 55,
+	APDO_MAX_65W = 65,
+	APDO_MAX_67W = 67,
 };
 
 struct quick_charge {
@@ -820,6 +828,7 @@ struct smb_charger {
 	int			usbin_forced_max_uv;
 	int			init_thermal_ua;
 	int			pd_verifed;
+	int			quick_charge_type_info;
 	u32			comp_clamp_level;
 	int			wls_icl_ua;
 	int			capacity;
