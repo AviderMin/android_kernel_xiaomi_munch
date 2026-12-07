@@ -1,0 +1,7 @@
+config KSHRINK_SLABD
+	bool "Allow asynchronous shrink slab"
+	default n
+	help
+	  Xiaomi asynchronous shrink_slab optimization. Offloads slab
+	  shrinking onto a dedicated kshrink_slabd kernel thread pinned
+	  away from the prime CPU cluster to reduce foreground latency.

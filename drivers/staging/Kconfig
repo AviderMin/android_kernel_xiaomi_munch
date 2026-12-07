@@ -130,4 +130,8 @@ source "drivers/staging/binder_prio/Kconfig"
 
 source "drivers/staging/extend_reclaim/Kconfig"
 
+source "drivers/staging/cam-reclaim/Kconfig"
+
+source "drivers/staging/kshrink_slabd/Kconfig"
+
 endif # STAGING
