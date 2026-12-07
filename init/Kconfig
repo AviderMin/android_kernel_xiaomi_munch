@@ -177,11 +177,9 @@ if UNAME_OVERRIDE
 
 config UNAME_OVERRIDE_TARGET
 	string "Target process' cmdline for uname override"
-	default "netbpfload,bpfloader,netd,uprobestats,system_server,com.google.android.gms"
 
 config UNAME_OVERRIDE_STRING
 	string "New uname's release string for uname override"
-	default "5.10.241-perf"
 
 endif
 

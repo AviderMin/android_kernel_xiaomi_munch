@@ -1,5 +1,7 @@
 CONFIG_LOCALVERSION="-perf"
 CONFIG_UNAME_OVERRIDE=y
+CONFIG_UNAME_OVERRIDE_TARGET="netbpfload,bpfloader,netd,uprobestats,system_server,com.google.android.gms,com.tencent.tmgp"
+CONFIG_UNAME_OVERRIDE_STRING="5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284"
 CONFIG_AUDIT=y
 CONFIG_NO_HZ=y
 CONFIG_HIGH_RES_TIMERS=y
