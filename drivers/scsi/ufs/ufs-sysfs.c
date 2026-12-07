@@ -4,6 +4,7 @@
 #include <linux/err.h>
 #include <linux/string.h>
 #include <linux/bitfield.h>
+#include <linux/device.h>
 #include <asm/unaligned.h>
 
 #include "ufs.h"
@@ -874,6 +875,116 @@ const struct attribute_group ufs_sysfs_lun_attributes_group = {
 	.attrs = ufs_sysfs_lun_attributes,
 };
 
+#ifdef CONFIG_XIAOMI_MIUI
+static struct class *mi_memory_class;
+static struct device *mi_memory_dev;
+static struct kobject *mi_ufshcd0_kobj;
+static struct ufs_hba *mi_ufs_hba;
+
+static ssize_t mi_dump_health_desc_show(struct kobject *kobj,
+					struct kobj_attribute *attr, char *buf)
+{
+	struct ufs_hba *hba = mi_ufs_hba;
+	u8 eol = 0, est_a = 0, est_b = 0;
+	int ret;
+
+	if (!hba)
+		return -ENODEV;
+
+	pm_runtime_get_sync(hba->dev);
+	ret = ufshcd_read_desc_param(hba, QUERY_DESC_IDN_HEALTH, 0,
+				     HEALTH_DESC_PARAM_EOL_INFO, &eol, 1);
+	if (!ret)
+		ret = ufshcd_read_desc_param(hba, QUERY_DESC_IDN_HEALTH, 0,
+					     HEALTH_DESC_PARAM_LIFE_TIME_EST_A,
+					     &est_a, 1);
+	if (!ret)
+		ret = ufshcd_read_desc_param(hba, QUERY_DESC_IDN_HEALTH, 0,
+					     HEALTH_DESC_PARAM_LIFE_TIME_EST_B,
+					     &est_b, 1);
+	pm_runtime_put_sync(hba->dev);
+
+	if (ret)
+		return -EINVAL;
+
+	return scnprintf(buf, PAGE_SIZE,
+			 "bPreEOLInfo = 0x%02x\n"
+			 "bDeviceLifeTimeEstA = 0x%02x\n"
+			 "bDeviceLifeTimeEstB = 0x%02x\n",
+			 eol, est_a, est_b);
+}
+
+static struct kobj_attribute mi_dump_health_desc_attr =
+	__ATTR(dump_health_desc, 0444, mi_dump_health_desc_show, NULL);
+
+static void mi_memory_ufs_sysfs_add(struct device *dev)
+{
+	struct ufs_hba *hba = dev_get_drvdata(dev);
+	int ret;
+
+	if (!hba || mi_ufs_hba)
+		return;
+
+	mi_memory_class = class_create(THIS_MODULE, "mi_memory");
+	if (IS_ERR(mi_memory_class)) {
+		mi_memory_class = NULL;
+		return;
+	}
+
+	mi_memory_dev = device_create(mi_memory_class, NULL, MKDEV(0, 0),
+				      hba, "mi_memory_device");
+	if (IS_ERR(mi_memory_dev)) {
+		mi_memory_dev = NULL;
+		class_destroy(mi_memory_class);
+		mi_memory_class = NULL;
+		return;
+	}
+
+	mi_ufshcd0_kobj = kobject_create_and_add("ufshcd0",
+						 &mi_memory_dev->kobj);
+	if (!mi_ufshcd0_kobj) {
+		device_destroy(mi_memory_class, MKDEV(0, 0));
+		class_destroy(mi_memory_class);
+		mi_memory_dev = NULL;
+		mi_memory_class = NULL;
+		return;
+	}
+
+	mi_ufs_hba = hba;
+	ret = sysfs_create_file(mi_ufshcd0_kobj,
+				&mi_dump_health_desc_attr.attr);
+	if (ret) {
+		dev_err(dev, "mi_memory dump_health_desc create failed (%d)\n",
+			ret);
+		mi_ufs_hba = NULL;
+		kobject_put(mi_ufshcd0_kobj);
+		device_destroy(mi_memory_class, MKDEV(0, 0));
+		class_destroy(mi_memory_class);
+		mi_ufshcd0_kobj = NULL;
+		mi_memory_dev = NULL;
+		mi_memory_class = NULL;
+	}
+}
+
+static void mi_memory_ufs_sysfs_remove(struct device *dev)
+{
+	if (!mi_ufs_hba || mi_ufs_hba != dev_get_drvdata(dev))
+		return;
+
+	sysfs_remove_file(mi_ufshcd0_kobj, &mi_dump_health_desc_attr.attr);
+	kobject_put(mi_ufshcd0_kobj);
+	device_destroy(mi_memory_class, MKDEV(0, 0));
+	class_destroy(mi_memory_class);
+	mi_ufshcd0_kobj = NULL;
+	mi_memory_dev = NULL;
+	mi_memory_class = NULL;
+	mi_ufs_hba = NULL;
+}
+#else
+static inline void mi_memory_ufs_sysfs_add(struct device *dev) {}
+static inline void mi_memory_ufs_sysfs_remove(struct device *dev) {}
+#endif
+
 void ufs_sysfs_add_nodes(struct device *dev)
 {
 	int ret;
@@ -883,9 +994,11 @@ void ufs_sysfs_add_nodes(struct device *dev)
 		dev_err(dev,
 			"%s: sysfs groups creation failed (err = %d)\n",
 			__func__, ret);
+	mi_memory_ufs_sysfs_add(dev);
 }
 
 void ufs_sysfs_remove_nodes(struct device *dev)
 {
+	mi_memory_ufs_sysfs_remove(dev);
 	sysfs_remove_groups(&dev->kobj, ufs_sysfs_groups);
 }
