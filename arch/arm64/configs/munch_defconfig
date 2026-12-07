@@ -1,7 +1,8 @@
 CONFIG_LOCALVERSION="-NijikaX"
+CONFIG_FAKE_UNAME_5_10=y
 CONFIG_UNAME_OVERRIDE=y
-CONFIG_UNAME_OVERRIDE_TARGET="netbpfload,bpfloader,netd,uprobestats,system_server,com.google.android.gms,com.tencent.tmgp"
-CONFIG_UNAME_OVERRIDE_STRING="5.10.236-android12-9-00003-gfb24cf99ad97-ab14313284"
+CONFIG_UNAME_OVERRIDE_TARGET="com.google.android.gms,com.tencent.tmgp"
+CONFIG_UNAME_OVERRIDE_STRING="4.19.157-perf-ge7d64d2c1baa"
 CONFIG_SYSVIPC=y
 CONFIG_POSIX_MQUEUE=y
 CONFIG_AUDIT=y
