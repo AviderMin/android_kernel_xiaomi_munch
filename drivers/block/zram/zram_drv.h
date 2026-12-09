@@ -54,6 +54,9 @@ enum zram_pageflags {
 	ZRAM_COMPRESS_LOW, /*lower than aim compaction ratio */
 	ZRAM_IDLE,	/* not accessed page since last idle marking */
 
+#ifdef CONFIG_ZRAM_RECOMPRESS
+	ZRAM_RECOMPRESSED,
+#endif
 	__NR_ZRAM_PAGEFLAGS,
 };
 
@@ -150,6 +153,11 @@ struct zram {
 	struct zram_table_entry *table;
 	struct zs_pool *mem_pool;
 	struct zcomp *comp;
+#ifdef CONFIG_ZRAM_RECOMPRESS
+	struct zcomp *recomp;
+	u64 recomp_next;
+	bool recomp_enabled;
+#endif
 	struct gendisk *disk;
 	struct zram_hash *hash;
 	size_t hash_size;
