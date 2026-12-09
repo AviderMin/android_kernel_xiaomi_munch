@@ -2326,8 +2326,9 @@ static inline bool __allow_reserved_blocks(struct f2fs_sb_info *sbi,
 }
 
 static inline void f2fs_i_blocks_write(struct inode *, block_t, bool, bool);
-static inline int inc_valid_block_count(struct f2fs_sb_info *sbi,
-				 struct inode *inode, blkcnt_t *count)
+static inline int __inc_valid_block_count(struct f2fs_sb_info *sbi,
+				struct inode *inode, blkcnt_t *count,
+				bool partial)
 {
 	blkcnt_t diff = 0, release = 0;
 	block_t avail_user_block_count;
@@ -2368,6 +2369,13 @@ static inline int inc_valid_block_count(struct f2fs_sb_info *sbi,
 			avail_user_block_count = 0;
 	}
 	if (unlikely(sbi->total_valid_block_count > avail_user_block_count)) {
+		if (!partial) {
+			sbi->total_valid_block_count -= *count;
+			spin_unlock(&sbi->stat_lock);
+			release = *count;
+			goto enospc;
+		}
+
 		diff = sbi->total_valid_block_count - avail_user_block_count;
 		if (diff > *count)
 			diff = *count;
@@ -2393,6 +2401,12 @@ enospc:
 release_quota:
 	dquot_release_reservation_block(inode, release);
 	return -ENOSPC;
+}
+
+static inline int inc_valid_block_count(struct f2fs_sb_info *sbi,
+					struct inode *inode, blkcnt_t *count)
+{
+	return __inc_valid_block_count(sbi, inode, count, true);
 }
 
 __printf(2, 3)
