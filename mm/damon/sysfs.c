@@ -13,6 +13,8 @@
 #define pr_fmt(fmt) "damon-sysfs: " fmt
 
 #include <linux/damon.h>
+
+#include "sysfs-admin.h"
 #include <linux/kobject.h>
 #include <linux/sched.h>
 #include <linux/sched/mm.h>
@@ -390,6 +392,12 @@ static int __init damon_sysfs_init(void)
 		return -ENOMEM;
 
 	err = sysfs_create_group(damon_sysfs_kobj, &damon_sysfs_group);
+	if (err) {
+		kobject_put(damon_sysfs_kobj);
+		return err;
+	}
+
+	err = damon_sysfs_admin_init(damon_sysfs_kobj);
 	if (err) {
 		kobject_put(damon_sysfs_kobj);
 		return err;

@@ -112,6 +112,9 @@ struct damos *damon_new_scheme(
 	scheme->action = action;
 	scheme->stat_count = 0;
 	scheme->stat_sz = 0;
+	scheme->stat_nr_applied = 0;
+	scheme->stat_sz_applied = 0;
+	scheme->stat_qt_exceeds = 0;
 	INIT_LIST_HEAD(&scheme->list);
 
 	scheme->quota.ms = quota->ms;
@@ -757,6 +760,7 @@ static void damon_do_apply_schemes(struct damon_ctx *c,
 	damon_for_each_scheme(s, c) {
 		struct damos_quota *quota = &s->quota;
 		unsigned long sz = r->ar.end - r->ar.start;
+		unsigned long sz_applied = 0;
 		struct timespec64 begin, end;
 
 		if (!s->wmarks.activated)
@@ -811,7 +815,7 @@ static void damon_do_apply_schemes(struct damon_ctx *c,
 				damon_split_region_at(c, t, r, sz);
 			}
 			ktime_get_coarse_ts64(&begin);
-			c->primitive.apply_scheme(c, t, r, s);
+			sz_applied = c->primitive.apply_scheme(c, t, r, s);
 			ktime_get_coarse_ts64(&end);
 			quota->total_charged_ns += timespec64_to_ns(&end) -
 				timespec64_to_ns(&begin);
@@ -827,6 +831,10 @@ static void damon_do_apply_schemes(struct damon_ctx *c,
 update_stat:
 		s->stat_count++;
 		s->stat_sz += sz;
+		if (sz_applied) {
+			s->stat_nr_applied++;
+			s->stat_sz_applied += sz_applied;
+		}
 	}
 }
 
@@ -874,6 +882,8 @@ static void kdamond_apply_schemes(struct damon_ctx *c)
 		if (time_after_eq(jiffies, quota->charged_from +
 					msecs_to_jiffies(
 						quota->reset_interval))) {
+			if (quota->esz && quota->charged_sz >= quota->esz)
+				s->stat_qt_exceeds++;
 			quota->total_charged_sz += quota->charged_sz;
 			quota->charged_from = jiffies;
 			quota->charged_sz = 0;
