@@ -219,15 +219,16 @@ bool damon_pa_target_valid(void *t)
 	return true;
 }
 
-int damon_pa_apply_scheme(struct damon_ctx *ctx, struct damon_target *t,
-		struct damon_region *r, struct damos *scheme)
+unsigned long damon_pa_apply_scheme(struct damon_ctx *ctx,
+		struct damon_target *t, struct damon_region *r,
+		struct damos *scheme)
 {
-	unsigned long addr;
+	unsigned long addr, nr_reclaimed = 0;
 	LIST_HEAD(page_list);
 
 	if (!IS_ENABLED(CONFIG_PROCESS_RECLAIM) ||
 	    scheme->action != DAMOS_PAGEOUT)
-		return -EINVAL;
+		return 0;
 
 	for (addr = r->ar.start; addr < r->ar.end; addr += PAGE_SIZE) {
 		struct page *page = damon_get_page(PHYS_PFN(addr));
@@ -255,10 +256,10 @@ int damon_pa_apply_scheme(struct damon_ctx *ctx, struct damon_target *t,
 	}
 
 	if (!list_empty(&page_list))
-		reclaim_pages_from_list(&page_list, NULL);
+		nr_reclaimed = reclaim_pages_from_list(&page_list, NULL);
 
 	cond_resched();
-	return 0;
+	return nr_reclaimed * PAGE_SIZE;
 }
 
 int damon_pa_scheme_score(struct damon_ctx *context, struct damon_target *t,
