@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+#include <linux/kernel.h>
+#include <linux/module.h>
+#include <linux/string.h>
+#include <linux/types.h>
+
+#define LZ4_FREESTANDING 1
+#define LZ4_memcpy __builtin_memcpy
+#define LZ4_memmove __builtin_memmove
+#define LZ4_memset __builtin_memset
+
+#define LZ4_attach_dictionary lz4_v111_attach_dictionary
+#define LZ4_compress lz4_v111_compress
+#define LZ4_compressBound lz4_v111_compressBound
+#define LZ4_compress_continue lz4_v111_compress_continue
+#define LZ4_compress_default lz4_v111_compress_default
+#define LZ4_compress_destSize lz4_v111_compress_destSize
+#define LZ4_compress_destSize_extState lz4_v111_compress_destSize_extState
+#define LZ4_compress_fast lz4_v111_compress_fast
+#define LZ4_compress_fast_continue lz4_v111_compress_fast_continue
+#define LZ4_compress_fast_extState lz4_v111_compress_fast_extState
+#define LZ4_compress_fast_extState_fastReset lz4_v111_compress_fast_extState_fastReset
+#define LZ4_compress_forceExtDict lz4_v111_compress_forceExtDict
+#define LZ4_compress_limitedOutput lz4_v111_compress_limitedOutput
+#define LZ4_compress_limitedOutput_continue lz4_v111_compress_limitedOutput_continue
+#define LZ4_compress_limitedOutput_withState lz4_v111_compress_limitedOutput_withState
+#define LZ4_compress_withState lz4_v111_compress_withState
+#define LZ4_create lz4_v111_create
+#define LZ4_createStream lz4_v111_createStream
+#define LZ4_createStreamDecode lz4_v111_createStreamDecode
+#define LZ4_decoderRingBufferSize lz4_v111_decoderRingBufferSize
+#define LZ4_decompress_fast lz4_v111_decompress_fast
+#define LZ4_decompress_fast_continue lz4_v111_decompress_fast_continue
+#define LZ4_decompress_fast_usingDict lz4_v111_decompress_fast_usingDict
+#define LZ4_decompress_fast_withPrefix64k lz4_v111_decompress_fast_withPrefix64k
+#define LZ4_decompress_safe lz4_v111_decompress_safe
+#define LZ4_decompress_safe_continue lz4_v111_decompress_safe_continue
+#define LZ4_decompress_safe_forceExtDict lz4_v111_decompress_safe_forceExtDict
+#define LZ4_decompress_safe_partial lz4_v111_decompress_safe_partial
+#define LZ4_decompress_safe_partial_forceExtDict lz4_v111_decompress_safe_partial_forceExtDict
+#define LZ4_decompress_safe_partial_usingDict lz4_v111_decompress_safe_partial_usingDict
+#define LZ4_decompress_safe_usingDict lz4_v111_decompress_safe_usingDict
+#define LZ4_decompress_safe_withPrefix64k lz4_v111_decompress_safe_withPrefix64k
+#define LZ4_freeStream lz4_v111_freeStream
+#define LZ4_freeStreamDecode lz4_v111_freeStreamDecode
+#define LZ4_initStream lz4_v111_initStream
+#define LZ4_loadDict lz4_v111_loadDict
+#define LZ4_loadDictSlow lz4_v111_loadDictSlow
+#define LZ4_resetStream lz4_v111_resetStream
+#define LZ4_resetStreamState lz4_v111_resetStreamState
+#define LZ4_resetStream_fast lz4_v111_resetStream_fast
+#define LZ4_saveDict lz4_v111_saveDict
+#define LZ4_setStreamDecode lz4_v111_setStreamDecode
+#define LZ4_sizeofState lz4_v111_sizeofState
+#define LZ4_sizeofStreamState lz4_v111_sizeofStreamState
+#define LZ4_slideInputBuffer lz4_v111_slideInputBuffer
+#define LZ4_uncompress lz4_v111_uncompress
+#define LZ4_uncompress_unknownOutputSize lz4_v111_uncompress_unknownOutputSize
+#define LZ4_versionNumber lz4_v111_versionNumber
+#define LZ4_versionString lz4_v111_versionString
+
+#include "current/lz4.c"
+
+EXPORT_SYMBOL_GPL(lz4_v111_compress_fast_extState);
+EXPORT_SYMBOL_GPL(lz4_v111_decompress_safe);
+EXPORT_SYMBOL_GPL(lz4_v111_decompress_safe_partial);
+
+MODULE_LICENSE("Dual BSD/GPL");

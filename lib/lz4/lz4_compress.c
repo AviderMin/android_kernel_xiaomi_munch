@@ -35,6 +35,7 @@
  **************************************/
 #include <linux/lz4.h>
 #include "lz4defs.h"
+#include "lz4_current.h"
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <asm/unaligned.h>
@@ -503,8 +504,8 @@ static int LZ4_compress_fast_extState(
 int LZ4_compress_fast(const char *source, char *dest, int inputSize,
 	int maxOutputSize, int acceleration, void *wrkmem)
 {
-	return LZ4_compress_fast_extState(wrkmem, source, dest, inputSize,
-		maxOutputSize, acceleration);
+	return lz4_v111_compress_fast_extState(wrkmem, source, dest,
+		inputSize, maxOutputSize, acceleration);
 }
 EXPORT_SYMBOL(LZ4_compress_fast);
 

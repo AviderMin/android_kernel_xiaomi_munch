@@ -35,6 +35,9 @@
  **************************************/
 #include <linux/lz4.h>
 #include "lz4defs.h"
+#ifndef PREBOOT
+#include "lz4_current.h"
+#endif
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -457,19 +460,29 @@ _output_error:
 int LZ4_decompress_safe(const char *source, char *dest,
 	int compressedSize, int maxDecompressedSize)
 {
+#ifndef PREBOOT
+	return lz4_v111_decompress_safe(source, dest, compressedSize,
+				       maxDecompressedSize);
+#else
 	return LZ4_decompress_generic(source, dest,
 				      compressedSize, maxDecompressedSize,
 				      endOnInputSize, decode_full_block,
 				      noDict, (BYTE *)dest, NULL, 0);
+#endif
 }
 
 int LZ4_decompress_safe_partial(const char *src, char *dst,
 	int compressedSize, int targetOutputSize, int dstCapacity)
 {
+#ifndef PREBOOT
+	return lz4_v111_decompress_safe_partial(src, dst, compressedSize,
+						targetOutputSize, dstCapacity);
+#else
 	dstCapacity = min(targetOutputSize, dstCapacity);
 	return LZ4_decompress_generic(src, dst, compressedSize, dstCapacity,
 				      endOnInputSize, partial_decode,
 				      noDict, (BYTE *)dst, NULL, 0);
+#endif
 }
 
 int LZ4_decompress_fast(const char *source, char *dest, int originalSize)
