@@ -27,7 +27,7 @@
  * condition.  Refer to below descriptions for the watermarks parameter for
  * this.
  */
-static bool enabled __read_mostly = true;
+static bool enabled __read_mostly;
 module_param(enabled, bool, 0600);
 
 /*
@@ -316,6 +316,8 @@ static int damon_reclaim_turn(bool on)
 		return 0;
 	}
 	pr_err("damon_start failed: %d\n", err);
+	damon_set_schemes(ctx, NULL, 0);
+	goto free_region_out;
 
 free_scheme_out:
 	damon_destroy_scheme(scheme);
