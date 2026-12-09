@@ -961,6 +961,7 @@ void f2fs_submit_page_write(struct f2fs_io_info *fio)
 	enum page_type btype = PAGE_TYPE_OF_BIO(fio->type);
 	struct f2fs_bio_info *io = sbi->write_io[btype] + fio->temp;
 	struct page *bio_page;
+	enum count_type type;
 
 	f2fs_bug_on(sbi, is_read_io(fio->op));
 
@@ -990,7 +991,8 @@ next:
 	/* set submitted = true as a return value */
 	fio->submitted = true;
 
-	inc_page_count(sbi, WB_DATA_TYPE(bio_page));
+	type = fio->compressed_page ? F2FS_WB_CP_DATA : WB_DATA_TYPE(bio_page);
+	inc_page_count(sbi, type);
 
 	if (io->bio &&
 	    (!io_is_mergeable(sbi, io->bio, io, fio, io->last_block_in_bio,
@@ -1003,7 +1005,7 @@ alloc_new:
 		if (F2FS_IO_ALIGNED(sbi) &&
 				(fio->type == DATA || fio->type == NODE) &&
 				fio->new_blkaddr & F2FS_IO_SIZE_MASK(sbi)) {
-			dec_page_count(sbi, WB_DATA_TYPE(bio_page));
+			dec_page_count(sbi, type);
 			fio->retry = true;
 			goto skip;
 		}

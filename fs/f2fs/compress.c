@@ -1374,12 +1374,16 @@ void f2fs_compress_write_end_io(struct bio *bio, struct page *page)
 			(struct compress_io_ctx *)page_private(page);
 	int i;
 
-	if (unlikely(bio->bi_status))
+	if (unlikely(bio->bi_status)) {
 		mapping_set_error(cic->inode->i_mapping, -EIO);
+		f2fs_stop_checkpoint(sbi, true, STOP_CP_REASON_WRITE_FAIL);
+	}
 
 	f2fs_compress_free_page(page);
 
-	dec_page_count(sbi, F2FS_WB_DATA);
+	dec_page_count(sbi, F2FS_WB_CP_DATA);
+	if (!get_pages(sbi, F2FS_WB_CP_DATA) && wq_has_sleeper(&sbi->cp_wait))
+		wake_up(&sbi->cp_wait);
 
 	if (atomic_dec_return(&cic->pending_pages))
 		return;

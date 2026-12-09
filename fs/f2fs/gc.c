@@ -1544,9 +1544,22 @@ next_step:
 			int err;
 
 			inode = f2fs_iget(sb, dni.ino);
-			if (IS_ERR(inode) || is_bad_inode(inode) ||
-					special_file(inode->i_mode))
+			if (IS_ERR(inode))
 				continue;
+			if (is_bad_inode(inode) || special_file(inode->i_mode)) {
+				iput(inode);
+				continue;
+			}
+
+			if (f2fs_has_inline_data(inode)) {
+				set_sbi_flag(sbi, SBI_NEED_FSCK);
+				if (printk_ratelimit())
+					f2fs_err(sbi,
+					  "inline inode %lx has a data block, nid=%u, ofs_in_node=%u",
+					  inode->i_ino, dni.nid, ofs_in_node);
+				iput(inode);
+				continue;
+			}
 
 			err = f2fs_gc_pinned_control(inode, gc_type, segno);
 			if (err == -EAGAIN) {
