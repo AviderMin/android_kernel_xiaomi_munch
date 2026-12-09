@@ -741,6 +741,22 @@ void __weak migt_monitor_hook(int enqueue, int cpu, struct task_struct *p,
 }
 #endif
 
+#ifdef CONFIG_SMP
+static unsigned long task_placement_util(struct task_struct *p)
+{
+	unsigned long util = task_util_est(p);
+
+#ifdef CONFIG_SCHED_TUNE
+	long margin = schedtune_task_margin(p);
+
+	trace_sched_boost_task(p, util, margin);
+	util += margin;
+#endif
+
+	return util;
+}
+#endif
+
 #ifdef CONFIG_UCLAMP_TASK
 /*
  * Serializes updates of utilization clamp values
@@ -1290,9 +1306,8 @@ static void uclamp_fork(struct task_struct *p)
 #ifdef CONFIG_SMP
 unsigned int uclamp_task(struct task_struct *p)
 {
-	unsigned long util;
+	unsigned long util = task_placement_util(p);
 
-	util = task_util_est(p);
 	util = max(util, uclamp_eff_value(p, UCLAMP_MIN));
 	util = min(util, uclamp_eff_value(p, UCLAMP_MAX));
 
@@ -1301,23 +1316,8 @@ unsigned int uclamp_task(struct task_struct *p)
 
 bool uclamp_boosted(struct task_struct *p)
 {
-	return uclamp_eff_value(p, UCLAMP_MIN) > 0;
-}
-
-bool uclamp_latency_sensitive(struct task_struct *p)
-{
-#ifdef CONFIG_UCLAMP_TASK_GROUP
-	struct cgroup_subsys_state *css = task_css(p, cpu_cgrp_id);
-	struct task_group *tg;
-
-	if (!css)
-		return false;
-	tg = container_of(css, struct task_group, css);
-
-	return tg->latency_sensitive;
-#else
-	return false;
-#endif
+	return uclamp_eff_value(p, UCLAMP_MIN) > 0 ||
+	       schedtune_task_boost(p) > 0;
 }
 #endif /* CONFIG_SMP */
 
@@ -1374,21 +1374,10 @@ static void __setscheduler_uclamp(struct task_struct *p,
 				  const struct sched_attr *attr) { }
 static inline void uclamp_fork(struct task_struct *p) { }
 
-long schedtune_task_margin(struct task_struct *task);
-
 #ifdef CONFIG_SMP
 unsigned int uclamp_task(struct task_struct *p)
 {
-	unsigned long util = task_util_est(p);
-#ifdef CONFIG_SCHED_TUNE
-	long margin = schedtune_task_margin(p);
-
-	trace_sched_boost_task(p, util, margin);
-
-	util += margin;
-#endif
-
-	return util;
+	return task_placement_util(p);
 }
 
 bool uclamp_boosted(struct task_struct *p)
@@ -1398,18 +1387,33 @@ bool uclamp_boosted(struct task_struct *p)
 #endif
 	return false;
 }
-
-bool uclamp_latency_sensitive(struct task_struct *p)
-{
-#ifdef CONFIG_SCHED_TUNE
-	return schedtune_prefer_idle(p) != 0;
-#endif
-	return false;
-}
 #endif /* CONFIG_SMP */
 
 static inline void init_uclamp(void) { }
 #endif /* CONFIG_UCLAMP_TASK */
+
+#ifdef CONFIG_SMP
+bool uclamp_latency_sensitive(struct task_struct *p)
+{
+#ifdef CONFIG_UCLAMP_TASK_GROUP
+	struct cgroup_subsys_state *css;
+	bool sensitive = false;
+
+	rcu_read_lock();
+	css = task_css(p, cpu_cgrp_id);
+	if (css) {
+		struct task_group *tg = container_of(css, struct task_group, css);
+
+		sensitive = READ_ONCE(tg->latency_sensitive);
+	}
+	rcu_read_unlock();
+	if (sensitive)
+		return true;
+#endif
+
+	return schedtune_prefer_idle(p) != 0;
+}
+#endif
 
 static inline void enqueue_task(struct rq *rq, struct task_struct *p, int flags)
 {
@@ -8175,7 +8179,7 @@ static int cpu_uclamp_ls_write_u64(struct cgroup_subsys_state *css,
 	if (ls > 1)
 		return -EINVAL;
 	tg = css_tg(css);
-	tg->latency_sensitive = (unsigned int) ls;
+	WRITE_ONCE(tg->latency_sensitive, (unsigned int)ls);
 
 	return 0;
 }
@@ -8185,7 +8189,7 @@ static u64 cpu_uclamp_ls_read_u64(struct cgroup_subsys_state *css,
 {
 	struct task_group *tg = css_tg(css);
 
-	return (u64) tg->latency_sensitive;
+	return READ_ONCE(tg->latency_sensitive);
 }
 #endif /* CONFIG_UCLAMP_TASK_GROUP */
 
