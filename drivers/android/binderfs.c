@@ -666,6 +666,31 @@ out:
 	return ret;
 }
 
+static ssize_t binderfs_feature_read(struct file *file, char __user *buf,
+				     size_t count, loff_t *ppos)
+{
+	return simple_read_from_buffer(buf, count, ppos, "1\n", 2);
+}
+
+static const struct file_operations binderfs_feature_fops = {
+	.owner = THIS_MODULE,
+	.read = binderfs_feature_read,
+	.llseek = default_llseek,
+};
+
+static int binderfs_init_features(struct super_block *sb)
+{
+	struct dentry *features, *entry;
+
+	features = binderfs_create_dir(sb->s_root, "features");
+	if (IS_ERR(features))
+		return PTR_ERR(features);
+
+	entry = binderfs_create_file(features, "freeze_notification",
+				    &binderfs_feature_fops, NULL);
+	return PTR_ERR_OR_ZERO(entry);
+}
+
 static int binderfs_fill_super(struct super_block *sb, void *data, int silent)
 {
 	int ret;
@@ -729,6 +754,10 @@ static int binderfs_fill_super(struct super_block *sb, void *data, int silent)
 		return -ENOMEM;
 
 	ret = binderfs_binder_ctl_create(sb);
+	if (ret)
+		return ret;
+
+	ret = binderfs_init_features(sb);
 	if (ret)
 		return ret;
 
