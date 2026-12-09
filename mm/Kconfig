@@ -881,3 +881,5 @@ config MEMFD_ASHMEM_SHIM
 	  now memfds passed to them.
 
 	  Unless you are running Android, say N.
+
+source "mm/damon/Kconfig"
