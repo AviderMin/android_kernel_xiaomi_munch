@@ -869,6 +869,14 @@ static inline bool min_deadline_update(struct sched_entity *se, bool exit)
 RB_DECLARE_CALLBACKS_UPDATE(static, min_deadline_cb, struct sched_entity,
 		     run_node, min_deadline, min_deadline_update);
 
+static void __insert_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
+{
+	avg_vruntime_add(cfs_rq, se);
+	se->min_deadline = se->deadline;
+	rb_add_augmented_cached(&se->run_node, &cfs_rq->tasks_timeline,
+				__entity_less, &min_deadline_cb);
+}
+
 /*
  * Enqueue an entity into the rb-tree:
  */
@@ -883,10 +891,7 @@ static void __enqueue_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
 		se->deadline = first->deadline - 1;
 	}
 #endif
-	avg_vruntime_add(cfs_rq, se);
-	se->min_deadline = se->deadline;
-	rb_add_augmented_cached(&se->run_node, &cfs_rq->tasks_timeline,
-				__entity_less, &min_deadline_cb);
+	__insert_entity(cfs_rq, se);
 }
 
 static void __dequeue_entity(struct cfs_rq *cfs_rq, struct sched_entity *se)
@@ -3307,13 +3312,22 @@ static void reweight_entity(struct cfs_rq *cfs_rq, struct sched_entity *se,
 			    unsigned long weight, unsigned long runnable)
 {
 	unsigned long old_weight = se->load.weight;
+	bool curr = cfs_rq->curr == se;
+	u64 avruntime = 0;
 
 	if (se->on_rq) {
 		/* commit outstanding execution time */
-		if (cfs_rq->curr == se)
+		if (curr)
 			update_curr(cfs_rq);
-		else
+
+		if (sched_feat(EEVDF)) {
+			/* Take V before removing a queued entity from the average. */
+			avruntime = avg_vruntime(cfs_rq);
+			if (!curr)
+				__dequeue_entity(cfs_rq, se);
+		} else if (!curr) {
 			avg_vruntime_sub(cfs_rq, se);
+		}
 		update_load_sub(&cfs_rq->load, se->load.weight);
 		dequeue_runnable_load_avg(cfs_rq, se);
 	}
@@ -3328,6 +3342,13 @@ static void reweight_entity(struct cfs_rq *cfs_rq, struct sched_entity *se,
 		 * we need to scale se->vlag when w_i changes.
 		 */
 		se->vlag = div_s64(se->vlag * old_weight, weight);
+	} else if (sched_feat(EEVDF)) {
+		/* Preserve weighted lag and the deadline relative to V. */
+		s64 lag = avruntime - se->vruntime;
+		s64 deadline = se->deadline - avruntime;
+
+		se->vruntime = avruntime - div_s64(lag * old_weight, weight);
+		se->deadline = avruntime + div_s64(deadline * old_weight, weight);
 	} else {
 		s64 deadline = se->deadline - se->vruntime;
 		/*
@@ -3352,7 +3373,11 @@ static void reweight_entity(struct cfs_rq *cfs_rq, struct sched_entity *se,
 	if (se->on_rq) {
 		update_load_add(&cfs_rq->load, se->load.weight);
 		enqueue_runnable_load_avg(cfs_rq, se);
-		if (cfs_rq->curr != se) {
+		if (sched_feat(EEVDF)) {
+			if (!curr)
+				__insert_entity(cfs_rq, se);
+			update_min_vruntime(cfs_rq);
+		} else if (!curr) {
 			avg_vruntime_add(cfs_rq, se);
 			min_deadline_cb.propagate(&se->run_node, NULL);
 		}
