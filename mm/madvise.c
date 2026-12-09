@@ -24,6 +24,14 @@
 #include <linux/swapops.h>
 #include <linux/shmem_fs.h>
 #include <linux/mmu_notifier.h>
+#include <linux/compat.h>
+#include <linux/pid.h>
+#include <linux/page_idle.h>
+#include <linux/mm_inline.h>
+#include <linux/ptrace.h>
+#include <linux/rmap.h>
+#include <linux/sched/mm.h>
+#include <linux/uio.h>
 
 #include <asm/tlb.h>
 
@@ -41,6 +49,8 @@ static int madvise_need_mmap_write(int behavior)
 	case MADV_WILLNEED:
 	case MADV_DONTNEED:
 	case MADV_FREE:
+	case MADV_COLD:
+	case MADV_PAGEOUT:
 		return 0;
 	default:
 		/* be safe, default to 1. list exceptions explicitly */
@@ -305,6 +315,106 @@ static long madvise_willneed(struct vm_area_struct *vma,
 
 	force_page_cache_readahead(file->f_mapping, file, start, end - start);
 	return 0;
+}
+
+struct madvise_cold_walk {
+	struct mmu_gather *tlb;
+	bool pageout;
+};
+
+static int madvise_cold_pte_range(pmd_t *pmd, unsigned long addr,
+				  unsigned long end, struct mm_walk *walk)
+{
+	struct madvise_cold_walk *state = walk->private;
+	struct mm_struct *mm = walk->mm;
+	struct vm_area_struct *vma = walk->vma;
+	pte_t *first, *pte;
+	spinlock_t *ptl;
+	LIST_HEAD(page_list);
+
+	if (fatal_signal_pending(current))
+		return -EINTR;
+	if (pmd_trans_unstable(pmd) || pmd_devmap(*pmd))
+		return 0;
+
+	tlb_change_page_size(state->tlb, PAGE_SIZE);
+	first = pte = pte_offset_map_lock(mm, pmd, addr, &ptl);
+	flush_tlb_batched_pending(mm);
+	arch_enter_lazy_mmu_mode();
+	for (; addr < end; addr += PAGE_SIZE, pte++) {
+		pte_t entry = *pte;
+		struct page *page;
+
+		if (!pte_present(entry))
+			continue;
+		page = vm_normal_page(vma, addr, entry);
+		if (!page || PageCompound(page) || page_mapcount(page) != 1)
+			continue;
+		if (!PageLRU(page) || PageUnevictable(page))
+			continue;
+
+		if (pte_young(entry)) {
+			entry = ptep_get_and_clear_full(mm, addr, pte,
+						       state->tlb->fullmm);
+			set_pte_at(mm, addr, pte, pte_mkold(entry));
+			tlb_remove_tlb_entry(state->tlb, pte, addr);
+		}
+		ClearPageReferenced(page);
+		test_and_clear_page_young(page);
+
+		if (!state->pageout) {
+			deactivate_page(page);
+			continue;
+		}
+		if (isolate_lru_page(page))
+			continue;
+		if (PageUnevictable(page)) {
+			putback_lru_page(page);
+			continue;
+		}
+		inc_node_page_state(page, NR_ISOLATED_ANON + page_is_file_cache(page));
+		list_add(&page->lru, &page_list);
+	}
+	arch_leave_lazy_mmu_mode();
+	pte_unmap_unlock(first, ptl);
+	if (!list_empty(&page_list))
+		reclaim_pages_from_list(&page_list, NULL);
+	cond_resched();
+	return 0;
+}
+
+static long madvise_cold_or_pageout(struct vm_area_struct *vma,
+				   struct vm_area_struct **prev,
+				   unsigned long start, unsigned long end,
+				   bool pageout)
+{
+	struct mmu_gather tlb;
+	struct madvise_cold_walk state = { .tlb = &tlb, .pageout = pageout };
+	struct mm_walk walk = {
+		.pmd_entry = madvise_cold_pte_range,
+		.mm = vma->vm_mm,
+		.private = &state,
+	};
+	int ret;
+
+	*prev = vma;
+	if (vma->vm_flags & (VM_LOCKED | VM_PFNMAP | VM_HUGETLB))
+		return -EINVAL;
+
+	/* Require write access before evicting potentially shared file cache. */
+	if (pageout && !vma_is_anonymous(vma) &&
+	    (!vma->vm_file ||
+	     (!inode_owner_or_capable(file_inode(vma->vm_file)) &&
+	      file_permission(vma->vm_file, MAY_WRITE))))
+		return 0;
+
+	lru_add_drain();
+	tlb_gather_mmu(&tlb, vma->vm_mm, start, end);
+	tlb_start_vma(&tlb, vma);
+	ret = walk_page_range(start, end, &walk);
+	tlb_end_vma(&tlb, vma);
+	tlb_finish_mmu(&tlb, start, end);
+	return ret;
 }
 
 static int madvise_free_pte_range(pmd_t *pmd, unsigned long addr,
@@ -695,6 +805,10 @@ madvise_vma(struct vm_area_struct *vma, struct vm_area_struct **prev,
 		return madvise_remove(vma, prev, start, end);
 	case MADV_WILLNEED:
 		return madvise_willneed(vma, prev, start, end);
+	case MADV_COLD:
+	case MADV_PAGEOUT:
+		return madvise_cold_or_pageout(vma, prev, start, end,
+					      behavior == MADV_PAGEOUT);
 	case MADV_FREE:
 	case MADV_DONTNEED:
 		return madvise_dontneed_free(vma, prev, start, end, behavior);
@@ -716,6 +830,8 @@ madvise_behavior_valid(int behavior)
 	case MADV_WILLNEED:
 	case MADV_DONTNEED:
 	case MADV_FREE:
+	case MADV_COLD:
+	case MADV_PAGEOUT:
 #ifdef CONFIG_KSM
 	case MADV_MERGEABLE:
 	case MADV_UNMERGEABLE:
@@ -800,7 +916,8 @@ madvise_behavior_valid(int behavior)
  *  -EBADF  - map exists, but area maps something that isn't a file.
  *  -EAGAIN - a kernel resource was temporarily unavailable.
  */
-SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
+static int do_madvise(struct mm_struct *mm, unsigned long start,
+		      size_t len_in, int behavior)
 {
 	unsigned long end, tmp;
 	struct vm_area_struct *vma, *prev;
@@ -838,10 +955,10 @@ SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
 
 	write = madvise_need_mmap_write(behavior);
 	if (write) {
-		if (mmap_write_lock_killable(current->mm))
+		if (mmap_write_lock_killable(mm))
 			return -EINTR;
 	} else {
-		mmap_read_lock(current->mm);
+		mmap_read_lock(mm);
 	}
 
 	/*
@@ -849,7 +966,7 @@ SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
 	 * ranges, just ignore them, but return -ENOMEM at the end.
 	 * - different from the way of handling in mlock etc.
 	 */
-	vma = find_vma_prev(current->mm, start, &prev);
+	vma = find_vma_prev(mm, start, &prev);
 	if (vma && start > vma->vm_start)
 		prev = vma;
 
@@ -886,14 +1003,91 @@ SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
 		if (prev)
 			vma = prev->vm_next;
 		else	/* madvise_remove dropped mmap_sem */
-			vma = find_vma(current->mm, start);
+			vma = find_vma(mm, start);
 	}
 out:
 	blk_finish_plug(&plug);
 	if (write)
-		mmap_write_unlock(current->mm);
+		mmap_write_unlock(mm);
 	else
-		mmap_read_unlock(current->mm);
+		mmap_read_unlock(mm);
 
 	return error;
+}
+
+SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len, int, behavior)
+{
+	return do_madvise(current->mm, start, len, behavior);
+}
+
+SYSCALL_DEFINE5(process_madvise, int, pidfd, const struct iovec __user *, vec,
+		size_t, vlen, int, behavior, unsigned int, flags)
+{
+	struct iovec iovstack[UIO_FASTIOV], *iov = iovstack;
+	struct iov_iter iter;
+	struct task_struct *task;
+	struct mm_struct *mm;
+	struct pid *pid;
+	unsigned int f_flags;
+	size_t total, done;
+	ssize_t ret;
+
+	if (flags || (behavior != MADV_COLD && behavior != MADV_PAGEOUT))
+		return -EINVAL;
+	if (vlen > UIO_MAXIOV)
+		return -EINVAL;
+
+#ifdef CONFIG_COMPAT
+	if (in_compat_syscall())
+		ret = compat_import_iovec(READ, compat_ptr((unsigned long)vec),
+					 vlen, ARRAY_SIZE(iovstack), &iov, &iter);
+	else
+#endif
+		ret = import_iovec(READ, vec, vlen, ARRAY_SIZE(iovstack), &iov, &iter);
+	if (ret < 0)
+		return ret;
+
+	pid = pidfd_get_pid(pidfd, &f_flags);
+	if (IS_ERR(pid)) {
+		ret = PTR_ERR(pid);
+		goto free_iov;
+	}
+	task = get_pid_task(pid, PIDTYPE_PID);
+	put_pid(pid);
+	if (!task) {
+		ret = -ESRCH;
+		goto free_iov;
+	}
+
+	mm = mm_access(task, PTRACE_MODE_READ_FSCREDS);
+	put_task_struct(task);
+	if (IS_ERR_OR_NULL(mm)) {
+		ret = mm ? PTR_ERR(mm) : -ESRCH;
+		goto free_iov;
+	}
+	if (!capable(CAP_SYS_NICE)) {
+		ret = -EPERM;
+		goto put_mm;
+	}
+
+	total = iov_iter_count(&iter);
+	ret = 0;
+	while (iov_iter_count(&iter)) {
+		struct iovec range = iov_iter_iovec(&iter);
+
+		ret = do_madvise(mm, (unsigned long)range.iov_base,
+				 range.iov_len, behavior);
+		if (ret < 0)
+			break;
+		iov_iter_advance(&iter, range.iov_len);
+	}
+	done = total - iov_iter_count(&iter);
+	if (done)
+		ret = done;
+
+put_mm:
+	mmput(mm);
+free_iov:
+	kfree(iov);
+	return ret;
 }
