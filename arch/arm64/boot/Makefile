@@ -31,6 +31,11 @@ DTB_OBJS := $(obj)/dts/vendor/qcom/kona.dtb \
 	    $(obj)/dts/vendor/qcom/kona-v2.dtb \
 	    $(obj)/dts/vendor/qcom/kona-v2.1.dtb
 DTBO_OBJS := $(obj)/dts/vendor/qcom/munch-sm8250-overlay.dtbo
+else ifeq ($(CONFIG_MACH_XIAOMI_ALIOTH),y)
+DTB_OBJS := $(obj)/dts/vendor/qcom/kona.dtb \
+	    $(obj)/dts/vendor/qcom/kona-v2.dtb \
+	    $(obj)/dts/vendor/qcom/kona-v2.1.dtb
+DTBO_OBJS := $(obj)/dts/vendor/qcom/alioth-sm8250-overlay.dtbo
 else
 DTB_OBJS := $(sort $(shell find $(obj)/dts/ -name \*.dtb 2>/dev/null))
 DTBO_OBJS := $(sort $(shell find $(obj)/dts/ -name \*.dtbo 2>/dev/null))
