@@ -355,3 +355,23 @@ properly.
 
 Nitin Gupta
 ngupta@vflare.org
+
+
+Experimental Zstd recompression
+===============================
+
+CONFIG_ZRAM_RECOMPRESS adds an optional secondary Zstd compressor.
+Before setting disksize on a test device, select a primary compressor
+such as lz4, then write "zstd" to recomp_algorithm. Select "none" there
+to leave recompression disabled. This option cannot be used with
+deduplication or with Zstd as the primary compressor.
+
+Write "all" to idle to mark candidates using this driver's existing
+idle policy, which selects slots with a low compression ratio. Write
+a decimal page budget from 1 to 1024 to recompress to try up to that
+many eligible slots. Each request resumes scanning after the previous
+request. The driver keeps a replacement only if its compressed size
+is smaller. Compare compr_data_size in mm_stat before and after, and
+verify the original contents by reading them back.
+
+Recompression runs only when requested through sysfs.

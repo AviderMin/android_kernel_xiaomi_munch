@@ -55,6 +55,13 @@ config ZRAM_DEF_COMP
 	default "lz4hc" if ZRAM_DEF_COMP_LZ4HC
 	default "842" if ZRAM_DEF_COMP_842
 
+config ZRAM_RECOMPRESS
+	bool "Experimental Zstd recompression of idle pages"
+	depends on ZRAM && CRYPTO_ZSTD
+	help
+	  Allow an administrator to recompress idle pages with Zstd.
+	  The secondary compressor must be selected before disk initialization.
+
 config ZRAM_WRITEBACK
        bool "Write back incompressible or idle page to backing device"
        depends on ZRAM
