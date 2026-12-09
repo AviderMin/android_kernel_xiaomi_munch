@@ -35,7 +35,7 @@
 #include <linux/lz4.h>
 #endif
 #if IS_ENABLED(CONFIG_PSTORE_ZSTD_COMPRESS)
-#include <linux/zstd.h>
+#include <linux/zstd_current.h>
 #endif
 #include <linux/crypto.h>
 #include <linux/string.h>
@@ -199,7 +199,7 @@ static int zbufsize_842(size_t size)
 #if IS_ENABLED(CONFIG_PSTORE_ZSTD_COMPRESS)
 static int zbufsize_zstd(size_t size)
 {
-	return ZSTD_compressBound(size);
+	return zstd_compress_bound(size);
 }
 #endif
 

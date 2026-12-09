@@ -13,7 +13,7 @@
 #include <linux/rcupdate.h>
 #include <linux/completion.h>
 #include <linux/wait.h>
-#include <linux/zstd.h>
+#include <linux/zstd_current.h>
 #include <crypto/hash.h>
 #include <linux/rwsem.h>
 
@@ -193,7 +193,7 @@ struct mount_info {
 	/* zstd workspace */
 	struct mutex mi_zstd_workspace_mutex;
 	void *mi_zstd_workspace;
-	ZSTD_DStream *mi_zstd_stream;
+	zstd_dstream *mi_zstd_stream;
 	struct delayed_work mi_zstd_cleanup_work;
 
 	/* sysfs node */
