@@ -504,6 +504,14 @@ config SCHED_WALT
 	used to guide task placement as well as task frequency requirements
 	for cpufreq governors.
 
+config EEVDF
+	bool "Mark the kernel as EEVDF"
+	default y
+	help
+	  Build marker for the EEVDF scheduler.  EEVDF is the
+	  unconditional CFS scheduling policy; this symbol does not
+	  select a runtime fallback.
+
 config HAVE_SCHED_AVG_IRQ
 	def_bool y
 	depends on IRQ_TIME_ACCOUNTING || PARAVIRT_TIME_ACCOUNTING

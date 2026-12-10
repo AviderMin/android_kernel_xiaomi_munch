@@ -5,8 +5,6 @@
  * them to run sooner, but does not allow tons of sleepers to
  * rip the spread apart.
  */
-SCHED_FEAT(FAIR_SLEEPERS, true)
-SCHED_FEAT(GENTLE_FAIR_SLEEPERS, true)
 
 /*
  * Using the avg_vruntime, do the right thing and preserve lag across
@@ -14,6 +12,7 @@ SCHED_FEAT(GENTLE_FAIR_SLEEPERS, true)
  */
 SCHED_FEAT(PLACE_LAG, true)
 SCHED_FEAT(PLACE_DEADLINE_INITIAL, true)
+SCHED_FEAT(RUN_TO_PARITY, true)
 
 /*
  * Prefer to schedule the task we woke last (assuming it failed
@@ -133,4 +132,3 @@ SCHED_FEAT(SUGOV_RT_MAX_FREQ, false)
  */
 SCHED_FEAT(SCHEDTUNE_BOOST_HOLD_ALL, false)
 
-SCHED_FEAT(EEVDF, true)
