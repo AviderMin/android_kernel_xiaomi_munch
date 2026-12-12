@@ -22,6 +22,7 @@
  * formats.
  */
 
+#include <linux/kernelsu.h>
 #include <linux/slab.h>
 #include <linux/file.h>
 #include <linux/fdtable.h>
@@ -1764,6 +1765,7 @@ static int __do_execve_file(int fd, struct filename *filename,
 	struct linux_binprm *bprm;
 	struct files_struct *displaced;
 	int retval;
+	bool ksu_su_session = false;
 
 	if (IS_ERR(filename))
 		return PTR_ERR(filename);
@@ -1783,6 +1785,20 @@ static int __do_execve_file(int fd, struct filename *filename,
 	/* We're below the limit (still or again), so we don't want to make
 	 * further execve() calls fail. */
 	current->flags &= ~PF_NPROC_EXCEEDED;
+
+	if (IS_ENABLED(CONFIG_KSU) && filename && !file) {
+		const char __user *arg1 = NULL;
+
+		if (task_tgid_nr(current) == 1 && !IS_ERR_OR_NULL(get_user_arg_ptr(argv, 0)))
+			arg1 = get_user_arg_ptr(argv, 1);
+		ksu_boot_exec(filename->name, arg1);
+		retval = ksu_su_exec(&filename);
+		if (retval < 0)
+			goto out_ret;
+		ksu_su_session = retval > 0;
+		if (!ksu_su_session)
+			ksu_init_exec(filename);
+	}
 
 	retval = unshare_files(&displaced);
 	if (retval)
@@ -1884,6 +1900,9 @@ static int __do_execve_file(int fd, struct filename *filename,
 	if (retval < 0)
 		goto out;
 
+	if (IS_ENABLED(CONFIG_KSU))
+		ksu_finish_exec(ksu_su_session);
+
 	/* execve succeeded */
 	current->fs->in_exec = 0;
 	current->in_execve = 0;
@@ -1938,21 +1957,12 @@ int do_execve_file(struct file *file, void *__argv, void *__envp)
 	return __do_execve_file(AT_FDCWD, NULL, argv, envp, 0, file);
 }
 
-#ifdef CONFIG_KSU
-__attribute__((hot))
-extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,
-				void *argv, void *envp, int *flags);
-#endif
-
 int do_execve(struct filename *filename,
 	const char __user *const __user *__argv,
 	const char __user *const __user *__envp)
 {
 	struct user_arg_ptr argv = { .ptr.native = __argv };
 	struct user_arg_ptr envp = { .ptr.native = __envp };
-#ifdef CONFIG_KSU
-	ksu_handle_execveat((int *)AT_FDCWD, &filename, &argv, &envp, 0);
-#endif
 	return do_execveat_common(AT_FDCWD, filename, argv, envp, 0);
 }
 
@@ -1980,9 +1990,6 @@ static int compat_do_execve(struct filename *filename,
 		.is_compat = true,
 		.ptr.compat = __envp,
 	};
-#ifdef CONFIG_KSU // 32-bit ksud and 32-on-64 support
-	ksu_handle_execveat((int *)AT_FDCWD, &filename, &argv, &envp, 0);
-#endif
 	return do_execveat_common(AT_FDCWD, filename, argv, envp, 0);
 }
 
