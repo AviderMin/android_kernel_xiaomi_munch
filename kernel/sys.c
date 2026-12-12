@@ -5,6 +5,7 @@
  *  Copyright (C) 1991, 1992  Linus Torvalds
  */
 
+#include <linux/kernelsu.h>
 #include <linux/export.h>
 #include <linux/mm.h>
 #include <linux/utsname.h>
@@ -630,6 +631,7 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 	const struct cred *old;
 	struct cred *new;
 	int retval;
+	uid_t old_uid;
 	kuid_t kruid, keuid, ksuid;
 
 	kruid = make_kuid(ns, ruid);
@@ -682,7 +684,11 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
 	if (retval < 0)
 		goto error;
 
-	return commit_creds(new);
+	old_uid = from_kuid(&init_user_ns, old->uid);
+	retval = commit_creds(new);
+	if (IS_ENABLED(CONFIG_KSU) && !retval)
+		ksu_setresuid_done(old_uid);
+	return retval;
 
 error:
 	abort_creds(new);
