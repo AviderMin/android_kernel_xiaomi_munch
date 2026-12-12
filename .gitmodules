@@ -1,4 +1,0 @@
-[submodule "KernelSU"]
-	path = KernelSU
-	url = https://github.com/sakana164/KernelSU.git
-	branch = nongki-Meta
