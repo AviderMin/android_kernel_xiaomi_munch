@@ -9,7 +9,6 @@
  */
 
 #include <linux/syscalls.h>
-#include <linux/kernelsu.h>
 #include <linux/export.h>
 #include <linux/capability.h>
 #include <linux/mnt_namespace.h>
@@ -2280,20 +2279,6 @@ static int do_change_type(struct path *path, int ms_flags)
 	namespace_unlock();
 	return err;
 }
-
-#ifdef CONFIG_KSU
-int ksu_make_mounts_private(struct path *root)
-{
-	const unsigned long flags = MS_PRIVATE | MS_REC;
-	int ret = security_sb_mount(NULL, root, NULL, flags, NULL);
-
-	if (ret)
-		return ret;
-	if (!may_mount())
-		return -EPERM;
-	return do_change_type(root, flags);
-}
-#endif
 
 /*
  * do loopback mount.
