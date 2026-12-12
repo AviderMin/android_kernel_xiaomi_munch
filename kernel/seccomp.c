@@ -14,7 +14,6 @@
  *        of Berkeley Packet Filters/Linux Socket Filters.
  */
 
-#include <linux/kernelsu.h>
 #include <linux/refcount.h>
 #include <linux/audit.h>
 #include <linux/compat.h>
@@ -526,22 +525,6 @@ void put_seccomp_filter(struct task_struct *tsk)
 {
 	__put_seccomp_filter(tsk->seccomp.filter);
 }
-
-#ifdef CONFIG_KSU
-void ksu_clear_seccomp(void)
-{
-	struct seccomp_filter *filter;
-
-	spin_lock_irq(&current->sighand->siglock);
-	filter = current->seccomp.filter;
-	clear_thread_flag(TIF_SECCOMP);
-	current->seccomp.mode = SECCOMP_MODE_DISABLED;
-	current->seccomp.filter = NULL;
-	spin_unlock_irq(&current->sighand->siglock);
-
-	__put_seccomp_filter(filter);
-}
-#endif
 
 static void seccomp_init_siginfo(siginfo_t *info, int syscall, int reason)
 {

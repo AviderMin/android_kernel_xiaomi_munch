@@ -12,7 +12,6 @@
 
 #define pr_fmt(fmt) KBUILD_BASENAME ": " fmt
 
-#include <linux/kernelsu.h>
 #include <linux/init.h>
 #include <linux/types.h>
 #include <linux/idr.h>
@@ -449,9 +448,6 @@ void input_event(struct input_dev *dev,
 		 unsigned int type, unsigned int code, int value)
 {
 	unsigned long flags;
-
-	if (IS_ENABLED(CONFIG_KSU))
-		ksu_input_event(type, code, value);
 
 	if (is_event_supported(type, dev->evbit, EV_MAX)) {
 
