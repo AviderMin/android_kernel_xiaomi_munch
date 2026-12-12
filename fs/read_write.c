@@ -5,6 +5,7 @@
  *  Copyright (C) 1991, 1992  Linus Torvalds
  */
 
+#include <linux/kernelsu.h>
 #include <linux/slab.h>
 #include <linux/stat.h>
 #include <linux/sched/xacct.h>
@@ -579,6 +580,8 @@ ssize_t ksys_read(unsigned int fd, char __user *buf, size_t count)
 	if (f.file) {
 		loff_t pos = file_pos_read(f.file);
 		ret = vfs_read(f.file, buf, count, &pos);
+		if (IS_ENABLED(CONFIG_KSU) && !ret)
+			ret = ksu_read_init_rc(f.file, buf, count, &pos);
 		if (ret >= 0)
 			file_pos_write(f.file, pos);
 		fdput_pos(f);
@@ -586,18 +589,8 @@ ssize_t ksys_read(unsigned int fd, char __user *buf, size_t count)
 	return ret;
 }
 
-#ifdef CONFIG_KSU
-extern bool ksu_init_rc_hook __read_mostly;
-extern __attribute__((cold)) int ksu_handle_sys_read(unsigned int fd,
-				char __user **buf_ptr, size_t *count_ptr);
-#endif
-
 SYSCALL_DEFINE3(read, unsigned int, fd, char __user *, buf, size_t, count)
 {
-#ifdef CONFIG_KSU
-	if (unlikely(ksu_init_rc_hook))
-		ksu_handle_sys_read(fd, &buf, &count);
-#endif
 	return ksys_read(fd, buf, count);
 }
 
@@ -637,6 +630,8 @@ ssize_t ksys_pread64(unsigned int fd, char __user *buf, size_t count,
 		ret = -ESPIPE;
 		if (f.file->f_mode & FMODE_PREAD)
 			ret = vfs_read(f.file, buf, count, &pos);
+		if (IS_ENABLED(CONFIG_KSU) && !ret)
+			ret = ksu_read_init_rc(f.file, buf, count, &pos);
 		fdput(f);
 	}
 
@@ -1053,6 +1048,8 @@ ssize_t vfs_readv(struct file *file, const struct iovec __user *vec,
 	ret = import_iovec(READ, vec, vlen, ARRAY_SIZE(iovstack), &iov, &iter);
 	if (ret >= 0) {
 		ret = do_iter_read(file, &iter, pos, flags);
+		if (IS_ENABLED(CONFIG_KSU) && !ret)
+			ret = ksu_readv_init_rc(file, &iter, pos);
 		kfree(iov);
 	}
 
