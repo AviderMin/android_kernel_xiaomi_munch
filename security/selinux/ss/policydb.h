@@ -366,11 +366,8 @@ static inline int put_entry(const void *buf, size_t bytes, int num, struct polic
 
 	if (len > fp->len)
 		return -EINVAL;
-	/* A NULL write buffer measures the serialized policy size. */
-	if (fp->data) {
-		memcpy(fp->data, buf, len);
-		fp->data += len;
-	}
+	memcpy(fp->data, buf, len);
+	fp->data += len;
 	fp->len -= len;
 
 	return 0;
