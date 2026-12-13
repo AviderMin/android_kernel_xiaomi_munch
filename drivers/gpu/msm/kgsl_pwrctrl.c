@@ -3427,6 +3427,22 @@ int kgsl_pwrctrl_set_default_gpu_pwrlevel(struct kgsl_device *device)
 	unsigned int new_level = pwr->default_pwrlevel;
 	unsigned int old_level = pwr->active_pwrlevel;
 
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+	struct devfreq *df = device->pwrscale.devfreqptr;
+
+	/* The first GMU vote precedes devfreq, so respect its caps here. */
+	if (device->state == KGSL_STATE_SLUMBER && df) {
+		unsigned long floor = adreno_touch_floor(
+				device->pwrscale.gpu_profile.private_data);
+		unsigned long cap = min(READ_ONCE(df->max_freq),
+					READ_ONCE(df->scaling_max_freq));
+
+		while (new_level && pwr->pwrlevels[new_level].gpu_freq < floor &&
+		       pwr->pwrlevels[new_level - 1].gpu_freq <= cap)
+			new_level--;
+	}
+#endif
+
 	/*
 	 * Update the level according to any thermal,
 	 * max/min, or power constraints.

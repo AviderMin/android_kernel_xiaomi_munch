@@ -370,7 +370,7 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 	int result = 0;
 	struct devfreq_msm_adreno_tz_data *priv = devfreq->data;
 	struct devfreq_dev_status *stats = &devfreq->last_status;
-	unsigned long touch_floor = 0;
+	unsigned long touch_floor;
 	int val, level = 0;
 	unsigned int scm_data[4];
 	int context_count = 0;
@@ -382,11 +382,7 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 		return result;
 	}
 
-#ifdef CONFIG_MACH_XIAOMI_MUNCH
-	/* Apply before devfreq and KGSL enforce frequency and thermal caps. */
-	if (ktime_get_boottime_ns() < READ_ONCE(priv->touch_boost_until_ns))
-		touch_floor = 490000000UL;
-#endif
+	touch_floor = adreno_touch_floor(priv);
 	*freq = max(stats->current_frequency, touch_floor);
 	priv->bin.total_time += stats->total_time;
 	priv->bin.busy_time += stats->busy_time;

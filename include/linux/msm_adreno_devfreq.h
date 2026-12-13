@@ -67,6 +67,16 @@ struct devfreq_msm_adreno_tz_data {
 #endif
 };
 
+static inline unsigned long adreno_touch_floor(
+		const struct devfreq_msm_adreno_tz_data *data)
+{
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+	if (ktime_get_boottime_ns() < READ_ONCE(data->touch_boost_until_ns))
+		return 490000000UL;
+#endif
+	return 0;
+}
+
 struct msm_adreno_extended_profile {
 	struct devfreq_msm_adreno_tz_data *private_data;
 	struct devfreq *bus_devfreq;

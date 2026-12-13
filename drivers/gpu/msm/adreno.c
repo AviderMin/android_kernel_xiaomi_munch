@@ -460,7 +460,7 @@ static void adreno_input_event(struct input_handle *handle, unsigned int type,
 	if (code == ABS_MT_POSITION_X || code == ABS_MT_POSITION_Y ||
 	    (code == ABS_MT_TRACKING_ID && value >= 0))
 		WRITE_ONCE(adreno_tz_data.touch_boost_until_ns,
-			   ktime_get_boottime_ns() + 120 * NSEC_PER_MSEC);
+			   ktime_get_boottime_ns() + 150 * NSEC_PER_MSEC);
 #endif
 
 	/*
