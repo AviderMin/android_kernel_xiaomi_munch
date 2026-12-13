@@ -63,7 +63,12 @@ static bool sched_boost_active;
 
 static struct delayed_work input_boost_rem;
 static u64 last_input_time;
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+/* Allow a refresh before the vendor's 120 ms input boost expires. */
+#define MIN_INPUT_INTERVAL (100 * USEC_PER_MSEC)
+#else
 #define MIN_INPUT_INTERVAL (150 * USEC_PER_MSEC)
+#endif
 
 static ssize_t store_input_boost_freq(struct kobject *kobj,
 				      struct kobj_attribute *attr,
