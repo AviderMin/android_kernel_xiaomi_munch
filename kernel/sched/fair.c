@@ -95,10 +95,15 @@ enum sched_tunable_scaling sysctl_sched_tunable_scaling = SCHED_TUNABLESCALING_L
 /*
  * EEVDF base slice: the request time r_i of every entity.
  *
- * (default: 0.75 msec * (1 + ilog(ncpus)), units: nanoseconds)
+ * Log scaling multiplies the base by four on eight CPUs.
  */
-unsigned int sysctl_sched_base_slice		= 750000ULL;
-static unsigned int normalized_sysctl_sched_base_slice	= 750000ULL;
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+#define BASE_SLICE_NS 500000U
+#else
+#define BASE_SLICE_NS 750000U
+#endif
+unsigned int sysctl_sched_base_slice = BASE_SLICE_NS;
+static unsigned int normalized_sysctl_sched_base_slice = BASE_SLICE_NS;
 
 /*
  * Number of runnable tasks above which NEXT_BUDDY/LAST_BUDDY stop
