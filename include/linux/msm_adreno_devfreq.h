@@ -62,6 +62,9 @@ struct devfreq_msm_adreno_tz_data {
 	bool is_64;
 	bool disable_busy_time_burst;
 	bool ctxt_aware_enable;
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+	u64 touch_boost_until_ns;
+#endif
 };
 
 struct msm_adreno_extended_profile {

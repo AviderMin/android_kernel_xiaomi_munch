@@ -456,6 +456,13 @@ static void adreno_input_event(struct input_handle *handle, unsigned int type,
 	if (type != EV_ABS)
 		return;
 
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+	if (code == ABS_MT_POSITION_X || code == ABS_MT_POSITION_Y ||
+	    (code == ABS_MT_TRACKING_ID && value >= 0))
+		WRITE_ONCE(adreno_tz_data.touch_boost_until_ns,
+			   ktime_get_boottime_ns() + 120 * NSEC_PER_MSEC);
+#endif
+
 	/*
 	 * Don't do anything if anything hasn't been rendered since we've been
 	 * here before
