@@ -19,7 +19,6 @@ struct core_ctl_notif_data {
 #ifdef CONFIG_SCHED_CORE_CTL
 struct cpumask;
 const struct cpumask *core_ctl_cluster_mask(unsigned int cpu);
-void core_ctl_set_perf_max(unsigned int cpu, unsigned int limit);
 void core_ctl_check(u64 wallclock);
 int core_ctl_set_boost(bool boost);
 void core_ctl_notifier_register(struct notifier_block *n);
