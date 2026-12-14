@@ -72,7 +72,7 @@ static inline unsigned long adreno_touch_floor(
 {
 #ifdef CONFIG_MACH_XIAOMI_MUNCH
 	if (ktime_get_boottime_ns() < READ_ONCE(data->touch_boost_until_ns))
-		return 490000000UL;
+		return 400000000UL;
 #endif
 	return 0;
 }
