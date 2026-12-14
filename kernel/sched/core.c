@@ -5099,6 +5099,11 @@ long sched_setaffinity(pid_t pid, const struct cpumask *in_mask)
 	int retval;
 	int dest_cpu;
 	cpumask_t allowed_mask;
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+	unsigned int check = READ_ONCE(sched_lib_mask_check);
+	unsigned int force = READ_ONCE(sched_lib_mask_force);
+	cpumask_t lib_mask = CPU_MASK_NONE;
+#endif
 
 	rcu_read_lock();
 
@@ -5137,6 +5142,15 @@ long sched_setaffinity(pid_t pid, const struct cpumask *in_mask)
 	retval = security_task_setscheduler(p);
 	if (retval)
 		goto out_free_new_mask;
+
+#ifdef CONFIG_MACH_XIAOMI_MUNCH
+	if (check && force && cpumask_bits(in_mask)[0] == check &&
+	    same_thread_group(current, p) &&
+	    is_sched_lib_based_app(task_pid_vnr(current))) {
+		cpumask_bits(&lib_mask)[0] = force;
+		in_mask = &lib_mask;
+	}
+#endif
 
 #ifdef CONFIG_PACKAGE_RUNTIME_INFO
 	if (minor_window_task(p)) {
@@ -5216,6 +5230,7 @@ EXPORT_SYMBOL_GPL(sched_setaffinity);
 
 char sched_lib_name[LIB_PATH_LENGTH];
 unsigned int sched_lib_mask_force;
+unsigned int sched_lib_mask_check;
 bool is_sched_lib_based_app(pid_t pid)
 {
 	const char *name = NULL;
@@ -5263,7 +5278,7 @@ bool is_sched_lib_based_app(pid_t pid)
 			lib_list = tmp_lib_name;
 			while ((libname = strsep(&lib_list, ","))) {
 				libname = skip_spaces(libname);
-				if (strnstr(name, libname,
+				if (*libname && strnstr(name, libname,
 					strnlen(name, LIB_PATH_LENGTH))) {
 					found = true;
 					goto release_sem;
