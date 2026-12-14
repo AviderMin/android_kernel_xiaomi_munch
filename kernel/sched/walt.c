@@ -1834,6 +1834,18 @@ account_pkg_busy_time(struct rq *rq, struct task_struct *p, int event)
 #endif
 
 unsigned int sysctl_sched_task_unfilter_period = 200000000;
+unsigned int sysctl_sched_task_unfilter_nr_windows;
+
+static unsigned int task_unfilter_period(void)
+{
+	unsigned int windows = READ_ONCE(sysctl_sched_task_unfilter_nr_windows);
+
+	/* A released Perf lock restores the independent nanosecond setting. */
+	if (!windows)
+		return READ_ONCE(sysctl_sched_task_unfilter_period);
+
+	return min_t(u64, (u64)windows * READ_ONCE(sched_ravg_window), INT_MAX);
+}
 
 /*
  * Called when new window is starting for a task, to record cpu usage over
@@ -1916,7 +1928,7 @@ static void update_history(struct rq *rq, struct task_struct *p,
 	p->ravg.pred_demand_scaled = pred_demand_scaled;
 
 	if (demand_scaled > sysctl_sched_min_task_util_for_colocation)
-		p->unfilter = sysctl_sched_task_unfilter_period;
+		p->unfilter = task_unfilter_period();
 	else
 		if (p->unfilter)
 			p->unfilter = max_t(int, 0,
@@ -2228,7 +2240,7 @@ void init_new_task_load(struct task_struct *p)
 	for (i = 0; i < RAVG_HIST_SIZE_MAX; ++i)
 		p->ravg.sum_history[i] = init_load_windows;
 	p->misfit = false;
-	p->unfilter = sysctl_sched_task_unfilter_period;
+	p->unfilter = task_unfilter_period();
 }
 
 /*

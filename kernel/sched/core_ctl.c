@@ -24,6 +24,7 @@ struct cluster_data {
 	bool inited;
 	unsigned int min_cpus;
 	unsigned int max_cpus;
+	unsigned int perf_max_cpus;
 	unsigned int offline_delay_ms;
 	unsigned int busy_up_thres[MAX_CPUS_PER_CLUSTER];
 	unsigned int busy_down_thres[MAX_CPUS_PER_CLUSTER];
@@ -741,10 +742,15 @@ static unsigned int apply_task_need(const struct cluster_data *cluster,
 
 /* ======================= load based core count  ====================== */
 
+static unsigned int effective_max_cpus(const struct cluster_data *cluster)
+{
+	return min(cluster->max_cpus, READ_ONCE(cluster->perf_max_cpus));
+}
+
 static unsigned int apply_limits(const struct cluster_data *cluster,
 				 unsigned int need_cpus)
 {
-	return min(max(cluster->min_cpus, need_cpus), cluster->max_cpus);
+	return min(max(cluster->min_cpus, need_cpus), effective_max_cpus(cluster));
 }
 
 static unsigned int get_active_cpu_count(const struct cluster_data *cluster)
@@ -788,7 +794,7 @@ static bool eval_need(struct cluster_data *cluster)
 	spin_lock_irqsave(&state_lock, flags);
 
 	if (cluster->boost || !cluster->enable || need_all_cpus(cluster)) {
-		need_cpus = cluster->max_cpus;
+		need_cpus = effective_max_cpus(cluster);
 	} else {
 		cluster->active_cpus = get_active_cpu_count(cluster);
 		thres_idx = cluster->active_cpus ? cluster->active_cpus - 1 : 0;
@@ -859,6 +865,26 @@ static void wake_up_core_ctl_thread(struct cluster_data *cluster)
 	spin_unlock_irqrestore(&cluster->pending_lock, flags);
 
 	wake_up_process(cluster->core_ctl_thread);
+}
+
+const struct cpumask *core_ctl_cluster_mask(unsigned int cpu)
+{
+	struct cluster_data *cluster;
+
+	if (!initialized || cpu >= nr_cpu_ids)
+		return NULL;
+	cluster = per_cpu(cpu_state, cpu).cluster;
+	return cluster && cluster->inited ? &cluster->cpu_mask : NULL;
+}
+
+void core_ctl_set_perf_max(unsigned int cpu, unsigned int limit)
+{
+	struct cluster_data *cluster = per_cpu(cpu_state, cpu).cluster;
+
+	/* Keep the sysfs cap intact across Perf lock acquisition and release. */
+	WRITE_ONCE(cluster->perf_max_cpus, limit);
+	eval_need(cluster);
+	wake_up_core_ctl_thread(cluster);
 }
 
 static u64 core_ctl_check_timestamp;
@@ -1048,7 +1074,7 @@ again:
 	 * If the number of active CPUs is within the limits, then
 	 * don't force isolation of any busy CPUs.
 	 */
-	if (cluster->active_cpus <= cluster->max_cpus)
+	if (cluster->active_cpus <= effective_max_cpus(cluster))
 		return;
 
 	nr_isolated = 0;
@@ -1060,7 +1086,7 @@ again:
 
 		if (!is_active(c))
 			continue;
-		if (cluster->active_cpus <= cluster->max_cpus)
+		if (cluster->active_cpus <= effective_max_cpus(cluster))
 			break;
 
 		if (first_pass && !c->not_preferred)
@@ -1082,7 +1108,7 @@ again:
 	cluster->nr_isolated_cpus += nr_isolated;
 	spin_unlock_irqrestore(&state_lock, flags);
 
-	if (first_pass && cluster->active_cpus > cluster->max_cpus) {
+	if (first_pass && cluster->active_cpus > effective_max_cpus(cluster)) {
 		first_pass = false;
 		goto again;
 	}
@@ -1295,6 +1321,7 @@ static int cluster_init(const struct cpumask *mask)
 	cluster->first_cpu = first_cpu;
 	cluster->min_cpus = 1;
 	cluster->max_cpus = cluster->num_cpus;
+	cluster->perf_max_cpus = cluster->num_cpus;
 	cluster->need_cpus = cluster->num_cpus;
 	cluster->offline_delay_ms = 100;
 	cluster->task_thres = UINT_MAX;

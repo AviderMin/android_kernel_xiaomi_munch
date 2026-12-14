@@ -204,6 +204,120 @@ static const struct kernel_param_ops param_ops_cpu_max_freq = {
 };
 module_param_cb(cpu_max_freq, &param_ops_cpu_max_freq, NULL, 0644);
 
+#if defined(CONFIG_MACH_XIAOMI_MUNCH) && defined(CONFIG_SCHED_CORE_CTL) && \
+	defined(CONFIG_MSM_PERFORMANCE)
+/* The HAL registers one CPU range per write, in max_cpus vector order. */
+static unsigned int perf_num_clusters;
+static unsigned int nr_managed;
+static const struct cpumask *managed[MAX_CLUSTERS];
+static int perf_limits[MAX_CLUSTERS];
+
+static int set_num_clusters(const char *buf, const struct kernel_param *kp)
+{
+	unsigned int count;
+
+	if (kstrtouint(buf, 10, &count) || count != CLUSTER_MAX)
+		return -EINVAL;
+	perf_num_clusters = count;
+	return 0;
+}
+
+static const struct kernel_param_ops param_ops_num_clusters = {
+	.set = set_num_clusters,
+	.get = param_get_uint,
+};
+module_param_cb(num_clusters, &param_ops_num_clusters, &perf_num_clusters, 0644);
+
+static int set_managed_cpus(const char *buf, const struct kernel_param *kp)
+{
+	const struct cpumask *cluster;
+	cpumask_t mask;
+	unsigned int i;
+
+	if (cpulist_parse(buf, &mask) || cpumask_empty(&mask))
+		return -EINVAL;
+	cluster = core_ctl_cluster_mask(cpumask_first(&mask));
+	if (!cluster || !cpumask_equal(cluster, &mask))
+		return -EINVAL;
+	for (i = 0; i < nr_managed; i++)
+		if (managed[i] == cluster)
+			return 0;
+	if (nr_managed >= perf_num_clusters)
+		return -EINVAL;
+
+	managed[nr_managed] = cluster;
+	perf_limits[nr_managed++] = -1;
+	return 0;
+}
+
+static int get_managed_cpus(char *buf, const struct kernel_param *kp)
+{
+	unsigned int i, len = 0;
+
+	for (i = 0; i < nr_managed; i++)
+		len += scnprintf(buf + len, PAGE_SIZE - len, "%s%*pbl",
+				 i ? ":" : "", cpumask_pr_args(managed[i]));
+	return len;
+}
+
+static const struct kernel_param_ops param_ops_managed_cpus = {
+	.set = set_managed_cpus,
+	.get = get_managed_cpus,
+};
+module_param_cb(managed_cpus, &param_ops_managed_cpus, NULL, 0644);
+
+static int set_max_cpus(const char *buf, const struct kernel_param *kp)
+{
+	int limits[MAX_CLUSTERS];
+	unsigned int i;
+	char *copy, *next, *token;
+
+	if (!nr_managed || nr_managed != perf_num_clusters)
+		return -EINVAL;
+
+	copy = kstrdup(buf, GFP_KERNEL);
+	if (!copy)
+		return -ENOMEM;
+	next = copy;
+	for (i = 0; i < nr_managed; i++) {
+		token = strsep(&next, ":");
+		if (!token || kstrtoint(token, 10, &limits[i]) ||
+		    limits[i] < -1 || limits[i] > (int)cpumask_weight(managed[i]) ||
+		    (!limits[i] && cpumask_test_cpu(0, managed[i])))
+			goto invalid;
+	}
+	if (next)
+		goto invalid;
+
+	for (i = 0; i < nr_managed; i++) {
+		perf_limits[i] = limits[i];
+		core_ctl_set_perf_max(cpumask_first(managed[i]),
+				      limits[i] < 0 ? cpumask_weight(managed[i]) : limits[i]);
+	}
+	kfree(copy);
+	return 0;
+invalid:
+	kfree(copy);
+	return -EINVAL;
+}
+
+static int get_max_cpus(char *buf, const struct kernel_param *kp)
+{
+	unsigned int i, len = 0;
+
+	for (i = 0; i < nr_managed; i++)
+		len += scnprintf(buf + len, PAGE_SIZE - len, "%s%d",
+				 i ? ":" : "", perf_limits[i]);
+	return len;
+}
+
+static const struct kernel_param_ops param_ops_max_cpus = {
+	.set = set_max_cpus,
+	.get = get_max_cpus,
+};
+module_param_cb(max_cpus, &param_ops_max_cpus, NULL, 0644);
+#endif
+
 static struct kobject *events_kobj;
 
 static ssize_t show_cpu_hotplug(struct kobject *kobj,
