@@ -1257,26 +1257,28 @@ EXPORT_SYMBOL_GPL(__get_task_comm);
 void __set_task_comm(struct task_struct *tsk, const char *buf, bool exec)
 {
 #ifdef CONFIG_PERF_HUMANTASK
-	struct task_struct *parent = find_task_by_vpid(tsk->tgid);
-	char *tmpbuf = kmalloc(128, GFP_KERNEL);
+	struct task_struct *parent;
 #endif
 	task_lock(tsk);
 
 #ifdef CONFIG_PERF_HUMANTASK
-	if (!strcmp(parent->comm, "system_server")) {
+	rcu_read_lock();
+	parent = READ_ONCE(tsk->group_leader);
+	if (parent && !strcmp(parent->comm, "system_server")) {
 		if (!strcmp(buf, "InputDispatcher") ||
 		    !strcmp(buf, "InputReader")) {
 			tsk->human_task = MAX_LEVER + 1;
-		} else if (tmpbuf) {
-			memset(tmpbuf, 0, 128);
-			sprintf(tmpbuf, "Binder:%d_%X", tsk->tgid, 1);
+		} else {
+			char tmpbuf[32];
+
+			snprintf(tmpbuf, sizeof(tmpbuf), "Binder:%d_%X",
+				 tsk->tgid, 1);
 			// binder/ProcessState.cpp
 			if (!strcmp(tmpbuf, buf))
 				tsk->human_task = 1;
 		}
 	}
-	if (tmpbuf)
-		kfree(tmpbuf);
+	rcu_read_unlock();
 #endif
 
 	trace_task_rename(tsk, buf);
