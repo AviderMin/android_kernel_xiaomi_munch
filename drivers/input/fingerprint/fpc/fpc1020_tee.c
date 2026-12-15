@@ -86,6 +86,7 @@ struct vreg_config {
 
 #ifdef CONFIG_FINGERPRINT_FP_VREG_CONTROL
 struct regulator *vreg;
+static bool power_cfg;
 #endif
 
 static struct vreg_config vreg_conf[] = {
@@ -114,6 +115,7 @@ struct fpc1020_data {
 
 	struct mutex lock; /* To set/get exported values in sysfs */
 	bool prepared;
+	bool vreg_enabled;
 	bool irq_requested;
 	bool gpios_requested;
 
@@ -565,31 +567,63 @@ static int device_prepare(struct fpc1020_data *fpc1020, bool enable)
 		select_pin_ctl(fpc1020, "fpc1020_reset_reset");
 
 #ifdef CONFIG_FINGERPRINT_FP_VREG_CONTROL
-		pr_info("Try to enable fp_vdd_vreg\n");
-		vreg = regulator_get(dev, "fp_vdd_vreg");
-
-		if (vreg == NULL) {
-			dev_err(dev, "fp_vdd_vreg regulator get failed!\n");
-			goto exit;
-		}
-
-		if (regulator_is_enabled(vreg)) {
-			pr_info("fp_vdd_vreg is already enabled!\n");
-		} else {
-			rc = regulator_enable(vreg);
+		if (power_cfg) {
+			rc = vreg_setup(fpc1020, "vdd_ana", true);
 			if (rc) {
-				dev_err(dev, "error enabling fp_vdd_vreg!\n");
-				regulator_put(vreg);
-				vreg = NULL;
+				dev_dbg(dev, "fpc power on failed.\n");
 				goto exit;
 			}
-		}
+		} else {
+			pr_info("Try to enable fp_vdd_vreg\n");
+			if (IS_ERR_OR_NULL(vreg)) {
+				vreg = regulator_get(dev, "fp_vdd_vreg");
+				if (IS_ERR_OR_NULL(vreg)) {
+					dev_err(dev,
+						"fp_vdd_vreg regulator get failed!\n");
+					rc = IS_ERR(vreg) ? PTR_ERR(vreg) :
+							    -ENODEV;
+					vreg = NULL;
+					goto exit;
+				}
+			}
 
-		pr_info("fp_vdd_vreg is enabled!\n");
+			if (!fpc1020->vreg_enabled) {
+				rc = regulator_set_load(vreg, 200000);
+				if (rc) {
+					dev_err(dev,
+						"error setting fp_vdd_vreg load!\n");
+					regulator_put(vreg);
+					vreg = NULL;
+					goto exit;
+				}
+				rc = regulator_set_voltage(vreg, 1800000,
+							   1800000);
+				if (rc) {
+					dev_err(dev,
+						"error setting fp_vdd_vreg voltage!\n");
+					regulator_put(vreg);
+					vreg = NULL;
+					goto exit;
+				}
+				rc = regulator_enable(vreg);
+				if (rc) {
+					dev_err(dev,
+						"error enabling fp_vdd_vreg!\n");
+					regulator_put(vreg);
+					vreg = NULL;
+					goto exit;
+				}
+				fpc1020->vreg_enabled = true;
+			} else {
+				pr_info("fp_vdd_vreg is already enabled!\n");
+			}
+
+			pr_info("fp_vdd_vreg is enabled!\n");
+		}
 #else
 		rc = vreg_setup(fpc1020, "vdd_ana", true);
 		if (rc) {
-			dev_dbg(dev, "fpc power on failed。 \n");
+			dev_dbg(dev, "fpc power on failed.\n");
 			goto exit;
 		}
 #endif
@@ -615,10 +649,31 @@ static int device_prepare(struct fpc1020_data *fpc1020, bool enable)
 		(void)select_pin_ctl(fpc1020, "fpc1020_reset_reset");
 
 		usleep_range(PWR_ON_SLEEP_MIN_US, PWR_ON_SLEEP_MAX_US);
-#ifndef CONFIG_FINGERPRINT_FP_VREG_CONTROL
+#ifdef CONFIG_FINGERPRINT_FP_VREG_CONTROL
+		if (power_cfg) {
+			rc = vreg_setup(fpc1020, "vdd_ana", false);
+			if (rc) {
+				dev_dbg(dev, "fpc vreg power off failed.\n");
+				goto exit;
+			}
+		} else {
+			if (!IS_ERR_OR_NULL(vreg)) {
+				if (fpc1020->vreg_enabled) {
+					rc = regulator_disable(vreg);
+					if (rc)
+						dev_err(dev,
+							"error disabling fp_vdd_vreg!\n");
+					else
+						fpc1020->vreg_enabled = false;
+				}
+				regulator_put(vreg);
+				vreg = NULL;
+			}
+		}
+#else
 		rc = vreg_setup(fpc1020, "vdd_ana", false);
 		if (rc) {
-			dev_dbg(dev, "fpc vreg power off failed. \n");
+			dev_dbg(dev, "fpc vreg power off failed.\n");
 			goto exit;
 		}
 #endif
@@ -682,7 +737,34 @@ static ssize_t wakeup_enable_set(struct device *dev,
 	return ret;
 }
 
-static DEVICE_ATTR(power_cfg, S_IWUSR, NULL, wakeup_enable_set);
+static ssize_t power_cfg_set(struct device *dev, struct device_attribute *attr,
+			     const char *buf, size_t count)
+{
+	struct fpc1020_data *fpc1020 = dev_get_drvdata(dev);
+	int rc = 0;
+
+	mutex_lock(&fpc1020->lock);
+#ifdef CONFIG_FINGERPRINT_FP_VREG_CONTROL
+	if (!strncmp(buf, "1V8", strlen("1V8")))
+		power_cfg = false;
+	else if (!strncmp(buf, "3V3", strlen("3V3")))
+		power_cfg = true;
+	else
+		rc = -EINVAL;
+#endif
+	mutex_unlock(&fpc1020->lock);
+
+	dev_info(dev, "fpc set power_cfg: %d, rc: %d\n",
+#ifdef CONFIG_FINGERPRINT_FP_VREG_CONTROL
+		 power_cfg,
+#else
+		 0,
+#endif
+		 rc);
+	return rc ? rc : count;
+}
+
+static DEVICE_ATTR(power_cfg, S_IWUSR, NULL, power_cfg_set);
 static DEVICE_ATTR(wakeup_enable, S_IWUSR, NULL, wakeup_enable_set);
 
 /**
@@ -774,10 +856,7 @@ static DEVICE_ATTR(fingerdown_wait, S_IWUSR, NULL, fingerdown_wait_set);
 static ssize_t vendor_update(struct device *dev, struct device_attribute *attr,
 			     const char *buf, size_t count)
 {
-	int rc;
-	//rc = add_hw_component_info(HWMON_CONPONENT_NAME, "ic_vendor", (char *)buf);
-	//rc = add_hw_component_info(HWMON_CONPONENT_NAME, "reserve", "0xFFFF");
-	return rc ? rc : count;
+	return count;
 }
 
 static DEVICE_ATTR(vendor, S_IWUSR, NULL, vendor_update);
@@ -1026,12 +1105,6 @@ static int fpc1020_probe(struct platform_device *pdev)
 
 	//rc = hw_reset(fpc1020);
 
-	if (msm_gpio_mpm_wake_set(121, true)) {
-		dev_info(dev, "%s: GPIO 121 wake set failed!\n", __func__);
-	} else {
-		dev_info(dev, "%s: GPIO 121 wake set success!\n", __func__);
-	}
-
 	dev_info(dev, "%s: ok\n", __func__);
 
 exit:
@@ -1047,6 +1120,16 @@ static int fpc1020_remove(struct platform_device *pdev)
 	sysfs_remove_group(&pdev->dev.kobj, &attribute_group);
 	mutex_destroy(&fpc1020->lock);
 	wakeup_source_unregister(fpc1020->ttw_wl);
+#ifdef CONFIG_FINGERPRINT_FP_VREG_CONTROL
+	if (!IS_ERR_OR_NULL(vreg)) {
+		if (fpc1020->vreg_enabled) {
+			regulator_disable(vreg);
+			fpc1020->vreg_enabled = false;
+		}
+		regulator_put(vreg);
+		vreg = NULL;
+	}
+#endif
 	(void)vreg_setup(fpc1020, "vdd_ana", false);
 	(void)reset_gpio_res(fpc1020);
 	//unregister_hw_component_info(HWMON_CONPONENT_NAME);
